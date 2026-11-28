@@ -11,7 +11,9 @@
     "lint": "eslint .",
     "test": "vitest run",
     "spec:validate": "OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm spec:validate"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm spec:validate",
+    "infra:synth": "node infra/scripts/synth.ts",
+    "infra:deploy": "node infra/scripts/deploy.ts"
   },
   "dependencies": {
     "@fission-ai/openspec": "1.15.0"
@@ -20,6 +22,7 @@
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
     "eslint": "10.13.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.13.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",

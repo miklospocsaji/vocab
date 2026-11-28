@@ -26,3 +26,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      # Synth needs no AWS credentials and makes no lookups (ADR 0006); this job has none.
+      - run: pnpm infra:synth --env base
+      - run: pnpm infra:synth --env test
+      - run: pnpm infra:synth --env prod
