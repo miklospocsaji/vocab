@@ -9,21 +9,21 @@ export type BookSummary = {
 };
 
 export function summariseImport(data: VocabImport): BookSummary[] {
-  const acc = new Map<string, { lookups: number; words: Set<string> }>();
+  const acc = new Map<string, { lookups: number; words: string[] }>();
   for (const l of data.lookups) {
     let e = acc.get(l.bookId);
     if (!e) {
-      e = { lookups: 0, words: new Set() };
+      e = { lookups: 0, words: [] };
       acc.set(l.bookId, e);
     }
     e.lookups++;
-    e.words.add(l.wordId);
+    e.words.push(l.wordId);
   }
   const out: BookSummary[] = [];
   for (const b of data.books) {
     const e = acc.get(b.id);
     if (e) {
-      out.push({ bookId: b.id, title: b.title, lookupCount: e.lookups, wordCount: e.words.size });
+      out.push({ bookId: b.id, title: b.title, lookupCount: e.lookups, wordCount: e.words.length });
     }
   }
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
