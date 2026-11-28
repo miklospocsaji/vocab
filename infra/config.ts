@@ -18,7 +18,7 @@ export type Environment = (typeof environments)[EnvironmentName];
 // Filled in by the owner after the base stacks are first deployed (tasks 7.2 and 7.3).
 export const base = {
   hostedZoneId: "Z06520432FJKU0NDH0J3Z",
-  cloudFrontCertificateArn: "",
+  cloudFrontCertificateArn: "arn:aws:acm:us-east-1:100159507559:certificate/e1ae7504-651c-4e91-ac5e-57bddf86745a",
 };
 
 export type BaseIds = typeof base;

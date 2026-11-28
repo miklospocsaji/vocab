@@ -50,9 +50,9 @@ Built by hand (the owner or a local Claude Code session), in this order. Tests c
 
 ## 7. Base stacks (owner)
 
-- [ ] 7.1 `pnpm infra:deploy --env base --stack VocabZone`; add an NS record for `vocab` at `logtion.app`'s DNS with the zone's four name servers; wait until `dig +short NS vocab.logtion.app` returns them
-- [ ] 7.2 Commit the zone id into `infra/config.ts`; `pnpm infra:deploy --env base` (`VocabCertificates` in us-east-1 and `VocabShared`); wait for both certificates to be issued; check the five SSM parameters exist and the bootstrap made both roles and databases (a Data API `SELECT current_user` with each environment's secret)
-- [ ] 7.3 Commit the certificate ARN into `infra/config.ts`; extend CI's synth step to `--env test` and `--env prod`
+- [x] 7.1 `pnpm infra:deploy --env base --stack VocabZone`; add an NS record for `vocab` at `logtion.app`'s DNS with the zone's four name servers; wait until `dig +short NS vocab.logtion.app` returns them
+- [x] 7.2 Commit the zone id into `infra/config.ts`; `pnpm infra:deploy --env base` (`VocabCertificates` in us-east-1 and `VocabShared`); wait for both certificates to be issued; check the five SSM parameters exist and the bootstrap made both roles and databases (a Data API `SELECT current_user` with each environment's secret)
+- [x] 7.3 Commit the certificate ARN into `infra/config.ts`; extend CI's synth step to `--env test` and `--env prod`
 
 ## 8. First app deploys (owner)
 
