@@ -57,11 +57,11 @@ Built by hand (the owner or a local Claude Code session), in this order. Tests c
 ## 8. First app deploys (owner)
 
 - [x] 8.1 Create the `test` branch from this branch's head, and protect it so only the deploy pipeline may push, force pushes included (until the pipeline exists, the owner)
-- [ ] 8.2 `pnpm infra:deploy --env test`; `https://test.vocab.logtion.app` shows "ok", and `https://api.test.vocab.logtion.app/health` answers 200 with this commit
-- [ ] 8.3 Make a new commit, put it on `test` and deploy `test` again; check from the migrate function's log (`Update: migrating, reset true`) that the `app` schema was reset. A deploy of the same commit does not run the migrations (design.md, Migrations)
+- [x] 8.2 `pnpm infra:deploy --env test`; `https://test.vocab.logtion.app` shows "ok", and `https://api.test.vocab.logtion.app/health` answers 200 with this commit
+- [x] 8.3 Make a new commit, put it on `test` and deploy `test` again; check from the migrate function's log (`Update: migrating, reset true`) that the `app` schema was reset. A deploy of the same commit does not run the migrations (design.md, Migrations)
 
 ## 9. Wrap up
 
-- [ ] 9.1 ADRs 0006 and 0007 to `accepted`; `pnpm check` and CI green; merge
-- [ ] 9.2 From `master`: `pnpm infra:deploy --env prod`; `https://vocab.logtion.app` shows "ok", and `https://api.vocab.logtion.app/health` answers 200 with `master`'s commit; a second `prod` deploy applies no migration
+- [x] 9.1 ADRs 0006 and 0007 to `accepted`; `pnpm check` and CI green; merge
+- [ ] 9.2 From `master`: `pnpm infra:deploy --env prod`; `https://vocab.logtion.app` shows "ok", and `https://api.vocab.logtion.app/health` answers 200 with `master`'s commit; a second `prod` deploy applies no migration (new commit needed, even an empty one is ok)
 - [ ] 9.3 Reset `test` to `master`, and archive the change (`openspec archive add-app-foundations --yes`)
