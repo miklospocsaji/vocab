@@ -1,6 +1,6 @@
 # 0007 Database access
 
-Status: proposed (2026-11-27; owner decisions of 2026-11-27, change `add-app-foundations`)
+Status: accepted (2026-11-28; proposed 2026-11-27 with the owner decisions of that day, change `add-app-foundations`)
 
 ## Context
 
@@ -22,7 +22,7 @@ All of that is much for a one-person app with a small budget. Tests also need a 
 - **Code talks to a small `Db` interface** (`app/api/src/db/db.ts`), with named parameters (`:name`):
   - The Data API adapter is used in AWS. It retries while a paused cluster wakes.
   - The PGlite adapter (`@electric-sql/pglite`, Postgres compiled to WASM) is used in tests, so tests run real SQL and the real migrations in-process. PGlite is a dev dependency only.
-- **Migrations are an ordered list of TypeScript modules** exporting SQL (`app/api/src/migrations/`), applied by a small runner that records them in `app.schema_migrations`. The list is append-only. A custom resource runs them on every deploy (ADR 0006).
+- **Migrations are an ordered list of TypeScript modules** exporting SQL (`app/api/src/migrations/`), applied by a small runner that records them in `app.schema_migrations`. The list is append-only. A custom resource runs them on every deploy of a new commit (ADR 0006).
 
 ## Alternatives
 

@@ -6,7 +6,7 @@ import { migrations } from "../migrations/index.ts";
 
 // The deploy-time migration custom resource (ADR 0006), behind the CDK `Provider`
 // framework: returning answers the event, throwing fails it and with it the deploy. Its
-// properties carry the synthesised commit, so it runs on every deploy.
+// properties carry the synthesised commit, so it runs on every deploy of a new commit.
 
 const PHYSICAL_ID = "app-migrations";
 

@@ -58,7 +58,7 @@ Built by hand (the owner or a local Claude Code session), in this order. Tests c
 
 - [x] 8.1 Create the `test` branch from this branch's head, and protect it so only the deploy pipeline may push, force pushes included (until the pipeline exists, the owner)
 - [ ] 8.2 `pnpm infra:deploy --env test`; `https://test.vocab.logtion.app` shows "ok", and `https://api.test.vocab.logtion.app/health` answers 200 with this commit
-- [ ] 8.3 Deploy `test` a second time and check from the migrate function's log that the `app` schema was reset
+- [ ] 8.3 Make a new commit, put it on `test` and deploy `test` again; check from the migrate function's log (`Update: migrating, reset true`) that the `app` schema was reset. A deploy of the same commit does not run the migrations (design.md, Migrations)
 
 ## 9. Wrap up
 

@@ -144,7 +144,7 @@ The test environment's code never holds the prod database's credentials: each ap
 
 **Migrations**
 - A `NodejsFunction` from `app/api/src/handlers/migrate.ts`, behind a custom resource `Provider`.
-- Its properties include the synth's commit, so it runs on every deploy.
+- Its properties include the synth's commit, so CloudFormation runs it on every deploy of a new commit. A second deploy of the same commit leaves it, and the database, untouched (owner decision, 2026-11-28: something new to try always comes with a new commit).
 - For `test`, `resetDatabase: true`: it drops and recreates the schema `app` (`DROP SCHEMA IF EXISTS app CASCADE; CREATE SCHEMA app`), then applies every migration. The role owns the schema, so this needs no `CREATEDB` and touches no other database.
 - For `prod`: it applies the pending migrations only.
 - A failed migration fails the deploy, and CloudFormation rolls the stack back. A migration that already committed is not undone; migrations are written to be safe to re-run up to their own commit.
@@ -277,7 +277,7 @@ All pinned exactly. Versions are the current ones when the change is built, exce
   - the `test` branch and its reset to `master`
   - base stacks deployed by the owner, and one app stack deployed per environment
   - synth without credentials, and deploying an assembly
-  - the test database rebuilt on every deploy
+  - the test database rebuilt on every deploy of a new commit
   - the accepted risk that `test` and `prod` share an account
 - **0007 Database access:** Aurora Serverless v2 through the Data API, with Lambdas outside the VPC; one database and one role per environment; the `Db` interface with PGlite in tests; migrations as ordered modules.
 
