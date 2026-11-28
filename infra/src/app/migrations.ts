@@ -5,7 +5,7 @@ import { nodeFunction } from "../lambda.ts";
 import type { DatabaseAccess } from "./database.ts";
 
 // The migrations (ADR 0006): a custom resource whose properties carry the synthesised
-// commit, so it runs on every deploy. For `test` it rebuilds the `app` schema first.
+// commit, so it runs on every deploy of a new commit. For `test` it rebuilds the `app` schema first.
 
 export interface MigrationsProps {
   readonly database: DatabaseAccess;

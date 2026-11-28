@@ -21,8 +21,8 @@ The app is only a library so far: `app/contracts`, `app/domain` (the `vocab.db` 
 
   | | Web | API | Database | Branch |
   | --- | --- | --- | --- | --- |
-  | `test` | `test.vocab.logtion.app` | `api.test.vocab.logtion.app` | `vocab_test`, rebuilt on every deploy | `test` |
-  | `prod` | `vocab.logtion.app` | `api.vocab.logtion.app` | `vocab_prod`, migrated on every deploy | `master` |
+  | `test` | `test.vocab.logtion.app` | `api.test.vocab.logtion.app` | `vocab_test`, rebuilt on every deploy of a new commit | `test` |
+  | `prod` | `vocab.logtion.app` | `api.vocab.logtion.app` | `vocab_prod`, migrated on every deploy of a new commit | `master` |
 
   The `test` branch holds `master` plus at most one feature branch, and is reset to `master` when that feature is merged or rejected. Only the deploy pipeline pushes it.
 - **Base stacks, deployed once by the owner:** the hosted zone, the CloudFront certificate (us-east-1), and the shared stack (the API certificate, the VPC and one Aurora Serverless v2 cluster holding both databases).

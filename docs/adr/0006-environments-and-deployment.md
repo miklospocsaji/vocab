@@ -1,6 +1,6 @@
 # 0006 Environments and deployment
 
-Status: proposed (2026-11-27; owner decisions of 2026-11-27, change `add-app-foundations`)
+Status: accepted (2026-11-28; proposed 2026-11-27 with the owner decisions of that day, change `add-app-foundations`)
 
 ## Context
 
@@ -28,9 +28,10 @@ Most of the code deployed to a pre-production environment is unreviewed when it 
   - Lambdas are bundled by esbuild at synth, and there are no Docker assets.
   - CI runs synth without credentials to prove it.
 - **Deploying runs no repository code:** a deploy is `cdk deploy --app <dir>` of an assembly that `infra:synth` made. The owner's `pnpm infra:deploy` does synth and deploy in one go, for deploys by hand.
-- **The test database is rebuilt on every deploy:**
-  - On every deploy of `test`, the migration custom resource drops and recreates the `app` schema of `vocab_test` and applies every migration. Each test run therefore starts from a known state, and a rejected feature's tables never linger.
-  - On every deploy of `prod`, it applies the pending migrations only.
+- **The test database is rebuilt on every deploy of a new commit:**
+  - The migration custom resource carries the deployed commit, so CloudFormation runs it whenever the commit changes. On such a deploy of `test`, it drops and recreates the `app` schema of `vocab_test` and applies every migration. Each test run therefore starts from a known state, and a rejected feature's tables never linger.
+  - On such a deploy of `prod`, it applies the pending migrations only.
+  - Deploying the same commit again changes nothing and leaves the database as it is (owner decision, 2026-11-28). Trying something new always comes with a new commit.
 
 ## Alternatives
 
