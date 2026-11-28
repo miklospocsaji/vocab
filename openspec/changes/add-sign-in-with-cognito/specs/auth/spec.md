@@ -26,11 +26,15 @@ The prod user pool SHALL be retained when its stack is deleted and SHALL have de
 - **THEN** the user pool has a delete deletion policy and no deletion protection
 
 ### Requirement: Sign-in uses managed login with PKCE on the environment's origin
-Each pool SHALL have a Cognito domain and a public app client without a secret, allowing only the authorization code flow, with PKCE from the web app. The only callback and sign-out URL SHALL be the environment's own web origin.
+Each pool SHALL have a Cognito domain with the prefix `vocab-test` or `vocab-prod`, and a public app client without a secret, allowing only the authorization code flow with the `openid` and `email` scopes, with PKCE from the web app. The only callback and sign-out URL SHALL be the environment's own web origin.
 
 #### Scenario: App client is public and code-flow only
 - **WHEN** the app stack is synthesised
-- **THEN** the app client has no secret, allows only the authorization code grant, and the pool has a Cognito-prefix domain
+- **THEN** the app client has no secret, allows only the authorization code grant, and its allowed scopes include `openid` and `email`
+
+#### Scenario: Cognito domain prefix names the environment
+- **WHEN** the `test` and `prod` app stacks are synthesised
+- **THEN** the test pool's Cognito domain prefix is `vocab-test` and the prod pool's is `vocab-prod`
 
 #### Scenario: Callback and sign-out URLs are the environment's origin only
 - **WHEN** the `test` and `prod` app stacks are synthesised
@@ -92,15 +96,27 @@ Every API route except `GET /health` SHALL require a valid access token from the
 - **THEN** it answers as before this change
 
 ### Requirement: GET /me returns the caller as an app user
-`GET /me` SHALL return the caller's app user id and email address, as a contract exported from `app/contracts`. On a caller's first call it SHALL create their row in `app.users` (app user id, unique token `sub`, email); later calls with the same `sub` SHALL return the same user id.
+`GET /me` SHALL return at least the caller's app user id and email, as a contract in `app/contracts`. It SHALL get the email from the pool's userInfo endpoint with the caller's access token. A first call SHALL create the caller's `app.users` row (generated UUID user id, unique `sub`, email); later calls with that `sub` SHALL return the same id and SHALL update the stored email when it changed.
 
 #### Scenario: First call creates the user row
 - **WHEN** `GET /me` is called with a token whose `sub` has no row in `app.users`
-- **THEN** one row with that `sub` and email is created, and the response holds its user id and email and validates against the contract
+- **THEN** one row with that `sub` and the email from userInfo is created, and the response holds its user id and email and validates against the contract
+
+#### Scenario: User id is a generated UUID
+- **WHEN** `GET /me` creates a caller's row
+- **THEN** the returned user id is a UUID and differs from the token's `sub`
+
+#### Scenario: Email comes from the userInfo endpoint
+- **WHEN** `GET /me` is called and the pool's userInfo endpoint answers an email address for the caller's access token
+- **THEN** the userInfo endpoint was called with that access token as a bearer token, and the response holds the email address it answered
 
 #### Scenario: Later calls return the same user id
 - **WHEN** `GET /me` is called twice with tokens carrying the same `sub`
 - **THEN** both responses hold the same user id and `app.users` holds one row for that `sub`
+
+#### Scenario: Changed email is updated
+- **WHEN** `GET /me` is called for a `sub` that already has a row and userInfo answers a different email address than the stored one
+- **THEN** the row's email is replaced by the new address, the user id is unchanged, and the response holds the new address
 
 #### Scenario: Different subjects get different user ids
 - **WHEN** `GET /me` is called with tokens carrying two different `sub` values
