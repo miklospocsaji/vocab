@@ -96,7 +96,7 @@ Every API route except `GET /health` SHALL require a valid access token from the
 - **THEN** it answers as before this change
 
 ### Requirement: GET /me returns the caller as an app user
-`GET /me` SHALL return at least the caller's app user id and email, as a contract in `app/contracts`. It SHALL get the email from the pool's userInfo endpoint with the caller's access token. A first call SHALL create the caller's `app.users` row (generated UUID user id, unique `sub`, email); later calls with that `sub` SHALL return the same id and SHALL update the stored email when it changed.
+`GET /me` SHALL return at least the caller's app user id and email, as a contract in `app/contracts`. It SHALL get the email from the pool's userInfo endpoint with the caller's access token. A first call SHALL create the caller's `app.users` row (generated UUID user id, unique `sub`, email); later calls with that `sub` SHALL return the same id and SHALL update the stored email when it changed. When the userInfo call fails, `GET /me` SHALL fail and change no row.
 
 #### Scenario: First call creates the user row
 - **WHEN** `GET /me` is called with a token whose `sub` has no row in `app.users`
@@ -121,6 +121,10 @@ Every API route except `GET /health` SHALL require a valid access token from the
 #### Scenario: Different subjects get different user ids
 - **WHEN** `GET /me` is called with tokens carrying two different `sub` values
 - **THEN** the two responses hold different user ids
+
+#### Scenario: Failed userInfo call fails GET /me
+- **WHEN** `GET /me` is called and the pool's userInfo endpoint fails (an error status, or no answer)
+- **THEN** `GET /me` responds with a server error (5xx) status and no user body, and no row in `app.users` is created or changed
 
 #### Scenario: Users table comes from a new migration
 - **WHEN** all migrations are applied to an empty database
