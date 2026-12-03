@@ -8,7 +8,7 @@
   - Scenarios: First call creates the user row; User id is a generated UUID; Email comes from the userInfo endpoint; Later calls return the same user id; Changed email is updated; Different subjects get different user ids; Failed userInfo call fails GET /me
   - Files: app/api/src/userinfo.ts, app/api/src/handlers/me.ts
   - Tests: app/api/test/me.test.ts
-- [ ] 1.3 Add the Auth construct (pool, domain, client)
+- [x] 1.3 Add the Auth construct (pool, domain, client)
   - Scenarios: Test and prod stacks each define their own user pool; Self sign-up is disabled; Prod pool is retained and protected; Test pool is destroyed with its stack; App client is public and code-flow only; Cognito domain prefix names the environment; Callback and sign-out URLs are the environment's origin only
   - Files: infra/src/app/auth.ts, infra/src/app-stack.ts
   - Tests: infra/test/auth.test.ts

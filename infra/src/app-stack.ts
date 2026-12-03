@@ -4,6 +4,7 @@ import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import type { Construct } from "constructs";
 import type { Environment, EnvironmentName } from "../config.ts";
 import { Api } from "./app/api.ts";
+import { Auth } from "./app/auth.ts";
 import { databaseAccess } from "./app/database.ts";
 import { Migrations } from "./app/migrations.ts";
 import { Web } from "./app/web.ts";
@@ -35,6 +36,12 @@ export class AppStack extends Stack {
       zoneName: props.zoneName,
     });
     const database = databaseAccess(this, props.environmentName, environment.database);
+
+    new Auth(this, "Auth", {
+      environmentName: props.environmentName,
+      webOrigin: `https://${environment.web}`,
+      retain: prod,
+    });
 
     const web = new Web(this, "Web", {
       domainName: environment.web,
