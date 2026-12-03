@@ -12,7 +12,7 @@
   - Scenarios: Test and prod stacks each define their own user pool; Self sign-up is disabled; Prod pool is retained and protected; Test pool is destroyed with its stack; App client is public and code-flow only; Cognito domain prefix names the environment; Callback and sign-out URLs are the environment's origin only
   - Files: infra/src/app/auth.ts, infra/src/app-stack.ts
   - Tests: infra/test/auth.test.ts
-- [ ] 1.4 Protect the API with the JWT authorizer, add /me route and config.json
+- [x] 1.4 Protect the API with the JWT authorizer, add /me route and config.json
   - Scenarios: Every route but health has the JWT authorizer; Health stays public; Deployment writes config.json with the pool's settings
   - Files: infra/src/app/api.ts, infra/src/app/web.ts, infra/src/app-stack.ts
   - Tests: infra/test/api-auth.test.ts

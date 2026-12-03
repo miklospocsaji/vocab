@@ -37,7 +37,7 @@ export class AppStack extends Stack {
     });
     const database = databaseAccess(this, props.environmentName, environment.database);
 
-    new Auth(this, "Auth", {
+    const auth = new Auth(this, "Auth", {
       environmentName: props.environmentName,
       webOrigin: `https://${environment.web}`,
       retain: prod,
@@ -49,6 +49,7 @@ export class AppStack extends Stack {
       zone,
       webDist: props.webDist,
       retain: prod,
+      runtimeConfig: { issuerUrl: auth.issuerUrl, clientId: auth.clientId, cognitoDomain: auth.cognitoDomain },
     });
     const api = new Api(this, "Api", {
       domainName: environment.api,
@@ -56,6 +57,7 @@ export class AppStack extends Stack {
       zone,
       database,
       commit: props.commit,
+      auth,
     });
     new Migrations(this, "Migrations", {
       database,

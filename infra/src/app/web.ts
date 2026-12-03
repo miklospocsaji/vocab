@@ -26,6 +26,8 @@ export interface WebProps {
   readonly webDist: string;
   /** Keep the bucket when the stack goes (prod); otherwise it is emptied and destroyed. */
   readonly retain: boolean;
+  /** Written to `config.json` at deploy time; may hold tokens. */
+  readonly runtimeConfig: Record<string, string>;
 }
 
 export class Web extends Construct {
@@ -58,7 +60,7 @@ export class Web extends Construct {
     });
 
     new BucketDeployment(this, "Deployment", {
-      sources: [Source.asset(props.webDist)],
+      sources: [Source.asset(props.webDist), Source.jsonData("config.json", props.runtimeConfig)],
       destinationBucket: bucket,
       distribution,
       distributionPaths: ["/*"],
