@@ -20,7 +20,7 @@
   - Scenarios: Health call carries no token; API calls carry the bearer token
   - Files: app/web/src/config.ts, app/web/src/auth.ts, app/web/src/api.ts
   - Tests: app/web/test/api.test.ts
-- [ ] 1.6 Web AuthProvider and App UI
+- [x] 1.6 Web AuthProvider and App UI
   - Scenarios: Signed-out visitor sees name, health and sign-in button; Sign in starts the managed login redirect; Signed-in user sees email from GET /me; Sign out ends the Cognito session; Expired token is renewed without user action; Failed renewal signs the user out; Web app uses settings from config.json
   - Files: app/web/src/AuthProvider.tsx, app/web/src/App.tsx, app/web/src/main.tsx
   - Tests: app/web/test/App.test.tsx
