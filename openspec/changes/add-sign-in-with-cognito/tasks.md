@@ -4,7 +4,7 @@
   - Scenarios: Users table comes from a new migration
   - Files: app/api/src/migrations/0001-create-users.ts, app/api/src/migrations/index.ts
   - Tests: app/api/test/users-migration.test.ts
-- [ ] 1.2 Add userinfo client and GET /me handler
+- [x] 1.2 Add userinfo client and GET /me handler
   - Scenarios: First call creates the user row; User id is a generated UUID; Email comes from the userInfo endpoint; Later calls return the same user id; Changed email is updated; Different subjects get different user ids; Failed userInfo call fails GET /me
   - Files: app/api/src/userinfo.ts, app/api/src/handlers/me.ts
   - Tests: app/api/test/me.test.ts
