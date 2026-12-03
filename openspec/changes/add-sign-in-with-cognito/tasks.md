@@ -16,7 +16,7 @@
   - Scenarios: Every route but health has the JWT authorizer; Health stays public; Deployment writes config.json with the pool's settings
   - Files: infra/src/app/api.ts, infra/src/app/web.ts, infra/src/app-stack.ts
   - Tests: infra/test/api-auth.test.ts
-- [ ] 1.5 Web auth library: config, OIDC settings, API calls
+- [x] 1.5 Web auth library: config, OIDC settings, API calls
   - Scenarios: Health call carries no token; API calls carry the bearer token
   - Files: app/web/src/config.ts, app/web/src/auth.ts, app/web/src/api.ts
   - Tests: app/web/test/api.test.ts
