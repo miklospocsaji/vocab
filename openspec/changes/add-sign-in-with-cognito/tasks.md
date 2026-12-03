@@ -1,0 +1,26 @@
+# Tasks
+
+- [ ] 1.1 Add the app.users migration
+  - Scenarios: Users table comes from a new migration
+  - Files: app/api/src/migrations/0001-create-users.ts, app/api/src/migrations/index.ts
+  - Tests: app/api/test/users-migration.test.ts
+- [ ] 1.2 Add userinfo client and GET /me handler
+  - Scenarios: First call creates the user row; User id is a generated UUID; Email comes from the userInfo endpoint; Later calls return the same user id; Changed email is updated; Different subjects get different user ids; Failed userInfo call fails GET /me
+  - Files: app/api/src/userinfo.ts, app/api/src/handlers/me.ts
+  - Tests: app/api/test/me.test.ts
+- [ ] 1.3 Add the Auth construct (pool, domain, client)
+  - Scenarios: Test and prod stacks each define their own user pool; Self sign-up is disabled; Prod pool is retained and protected; Test pool is destroyed with its stack; App client is public and code-flow only; Cognito domain prefix names the environment; Callback and sign-out URLs are the environment's origin only
+  - Files: infra/src/app/auth.ts, infra/src/app-stack.ts
+  - Tests: infra/test/auth.test.ts
+- [ ] 1.4 Protect the API with the JWT authorizer, add /me route and config.json
+  - Scenarios: Every route but health has the JWT authorizer; Health stays public; Deployment writes config.json with the pool's settings
+  - Files: infra/src/app/api.ts, infra/src/app/web.ts, infra/src/app-stack.ts
+  - Tests: infra/test/api-auth.test.ts
+- [ ] 1.5 Web auth library: config, OIDC settings, API calls
+  - Scenarios: Health call carries no token; API calls carry the bearer token
+  - Files: app/web/src/config.ts, app/web/src/auth.ts, app/web/src/api.ts
+  - Tests: app/web/test/api.test.ts
+- [ ] 1.6 Web AuthProvider and App UI
+  - Scenarios: Signed-out visitor sees name, health and sign-in button; Sign in starts the managed login redirect; Signed-in user sees email from GET /me; Sign out ends the Cognito session; Expired token is renewed without user action; Failed renewal signs the user out; Web app uses settings from config.json
+  - Files: app/web/src/AuthProvider.tsx, app/web/src/App.tsx, app/web/src/main.tsx
+  - Tests: app/web/test/App.test.tsx
