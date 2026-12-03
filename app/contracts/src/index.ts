@@ -8,3 +8,4 @@ export {
 } from "./vocab-import.ts";
 export type { ParseVocabDb, ReimportVocab } from "./vocab-import.ts";
 export { HealthResponse } from "./health.ts";
+export { MeResponse, WebConfig } from "./auth.ts";

@@ -1,5 +1,6 @@
 import { Duration } from "aws-cdk-lib";
-import { CorsHttpMethod, DomainName, HttpApi, HttpMethod, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
+import { CorsHttpMethod, DomainName, HttpApi, HttpMethod, HttpNoneAuthorizer, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { Certificate } from "aws-cdk-lib/aws-certificatemanager";
 import { AaaaRecord, ARecord, RecordTarget, type IHostedZone } from "aws-cdk-lib/aws-route53";
@@ -19,6 +20,7 @@ export interface ApiProps {
   readonly zone: IHostedZone;
   readonly database: DatabaseAccess;
   readonly commit: string;
+  readonly auth: { readonly issuerUrl: string; readonly clientId: string; readonly userInfoUrl: string };
 }
 
 export class Api extends Construct {
@@ -33,6 +35,7 @@ export class Api extends Construct {
     });
 
     const api = new HttpApi(this, "HttpApi", {
+      defaultAuthorizer: new HttpJwtAuthorizer("Jwt", props.auth.issuerUrl, { jwtAudience: [props.auth.clientId] }),
       description: `Kindle Vocab API (${props.domainName})`,
       createDefaultStage: false,
       corsPreflight: {
@@ -57,7 +60,17 @@ export class Api extends Construct {
       environment: { ...props.database.environment, COMMIT: props.commit },
     });
     props.database.grant(health);
-    api.addRoutes({ path: "/health", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("Health", health) });
+    api.addRoutes({ path: "/health", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("Health", health),
+      authorizer: new HttpNoneAuthorizer(),
+    });
+
+    const me = nodeFunction(this, "MeFunction", {
+      entry: "app/api/src/handlers/me.ts",
+      description: "GET /me: returns the caller as an app user",
+      environment: { ...props.database.environment, USERINFO_URL: props.auth.userInfoUrl },
+    });
+    props.database.grant(me);
+    api.addRoutes({ path: "/me", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("Me", me) });
 
     const target = RecordTarget.fromAlias(
       new ApiGatewayv2DomainProperties(domain.regionalDomainName, domain.regionalHostedZoneId),
