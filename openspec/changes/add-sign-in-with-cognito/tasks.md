@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Add the app.users migration
+- [x] 1.1 Add the app.users migration
   - Scenarios: Users table comes from a new migration
   - Files: app/api/src/migrations/0001-create-users.ts, app/api/src/migrations/index.ts
   - Tests: app/api/test/users-migration.test.ts
