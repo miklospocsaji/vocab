@@ -1,16 +1,43 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
+import { AuthProvider } from "../src/AuthProvider.tsx";
+import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
 
 const API = "https://api.example.invalid";
+const CONFIG = {
+  issuerUrl: "https://cognito-idp.eu-central-1.amazonaws.com/pool-1",
+  clientId: "client-1",
+  cognitoDomain: "vocab-test.auth.eu-central-1.amazoncognito.com",
+};
+const USER_ID = "6f1c2b0e-8d3a-4c55-9a43-1f2b3c4d5e6f";
 
-function renderApp(): void {
+type FakeUser = { access_token: string; expired: boolean };
+
+function makeClient(opts: { user?: FakeUser; silent?: () => Promise<FakeUser | null> } = {}) {
+  return {
+    getUser: vi.fn(() => Promise.resolve(opts.user ?? null)),
+    signinRedirect: vi.fn(() => Promise.resolve()),
+    signinCallback: vi.fn(() => Promise.resolve(undefined)),
+    signinSilent: vi.fn(opts.silent ?? (() => Promise.resolve(null))),
+    signoutRedirect: vi.fn(() => Promise.resolve()),
+    removeUser: vi.fn(() => Promise.resolve()),
+    events: { addSilentRenewError: vi.fn(() => () => undefined) },
+  };
+}
+
+function renderApp(client: ReturnType<typeof makeClient> = makeClient()) {
+  const created = vi.fn((_settings: unknown) => client as unknown as AuthClient);
   render(
     <MemoryRouter>
-      <App />
+      <AuthProvider createClient={created as unknown as CreateAuthClient}>
+        <App />
+      </AuthProvider>
     </MemoryRouter>,
   );
+  return created;
 }
 
 function stubFetch(answer: () => Promise<Response>) {
@@ -21,6 +48,18 @@ function stubFetch(answer: () => Promise<Response>) {
 
 const json = (body: unknown, status: number) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+
+/** Routes /config.json, /me and /health. */
+function routedFetch() {
+  const fetch = vi.fn<typeof globalThis.fetch>((input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/config.json")) return json(CONFIG, 200);
+    if (url.endsWith("/me")) return json({ userId: USER_ID, email: "a@b.co" }, 200);
+    return json({ status: "ok", database: "ok", commit: "abc123" }, 200);
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
@@ -62,5 +101,81 @@ describe("App", () => {
     stubFetch(() => json({ status: "ok", database: "maybe" }, 200));
     renderApp();
     expect(await screen.findByText("unavailable")).toBeInTheDocument();
+  });
+
+  it("Scenario: Signed-out visitor sees name, health and sign-in button", async () => {
+    routedFetch();
+    renderApp();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Kindle Vocab" })).toBeInTheDocument();
+    expect(await screen.findByText("ok")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument();
+  });
+
+  it("Scenario: Sign in starts the managed login redirect", async () => {
+    routedFetch();
+    const client = makeClient();
+    renderApp(client);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(client.signinRedirect).toHaveBeenCalled();
+  });
+
+  it("Scenario: Signed-in user sees email from GET /me", async () => {
+    routedFetch();
+    renderApp(makeClient({ user: { access_token: "tok-1", expired: false } }));
+    expect(await screen.findByText("a@b.co")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
+  it("Scenario: Sign out ends the Cognito session", async () => {
+    routedFetch();
+    const client = makeClient({ user: { access_token: "tok-1", expired: false } });
+    renderApp(client);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(client.signoutRedirect).toHaveBeenCalledWith({
+      extraQueryParams: { logout_uri: window.location.origin },
+    });
+  });
+
+  it("Scenario: Expired token is renewed without user action", async () => {
+    const fetch = routedFetch();
+    const client = makeClient({
+      user: { access_token: "old", expired: true },
+      silent: () => Promise.resolve({ access_token: "new-tok", expired: false }),
+    });
+    renderApp(client);
+    expect(await screen.findByText("a@b.co")).toBeInTheDocument();
+    expect(client.signinSilent).toHaveBeenCalled();
+    const meCall = fetch.mock.calls.find(([u]) => (typeof u === "string" ? u : "").endsWith("/me"));
+    expect(new Headers(meCall?.[1]?.headers).get("authorization")).toBe("Bearer new-tok");
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("Scenario: Failed renewal signs the user out", async () => {
+    routedFetch();
+    const client = makeClient({
+      user: { access_token: "old", expired: true },
+      silent: () => Promise.reject(new Error("refresh token expired")),
+    });
+    renderApp(client);
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(client.removeUser).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+  });
+
+  it("Scenario: Web app uses settings from config.json", async () => {
+    const fetch = routedFetch();
+    const created = renderApp();
+    await waitFor(() => {
+      expect(created).toHaveBeenCalled();
+    });
+    expect(fetch).toHaveBeenCalledWith("/config.json", expect.anything());
+    expect(created.mock.calls[0]?.[0]).toMatchObject({
+      authority: CONFIG.issuerUrl,
+      client_id: CONFIG.clientId,
+      metadataSeed: { end_session_endpoint: `https://${CONFIG.cognitoDomain}/logout` },
+    });
   });
 });
