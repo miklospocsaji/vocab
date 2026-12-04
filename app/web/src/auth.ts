@@ -32,8 +32,9 @@ export function authSettings(config: WebConfig, origin: string): UserManagerSett
 
 export async function signOut(
   client: AuthClient,
-  _config: WebConfig,
+  config: WebConfig,
   origin: string,
 ): Promise<void> {
-  await client.signoutRedirect({ extraQueryParams: { logout_uri: origin } });
+  // Cognito's /logout needs client_id, which oidc-client-ts leaves out when it sends an id_token_hint.
+  await client.signoutRedirect({ extraQueryParams: { client_id: config.clientId, logout_uri: origin } });
 }
