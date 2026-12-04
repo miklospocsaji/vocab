@@ -70,5 +70,8 @@ export class AppStack extends Stack {
     new CfnOutput(this, "WebUrl", { value: web.url }).overrideLogicalId("WebUrl");
     new CfnOutput(this, "ApiUrl", { value: api.url }).overrideLogicalId("ApiUrl");
     new CfnOutput(this, "Commit", { value: props.commit }).overrideLogicalId("Commit");
+    // For the owner's `aws cognito-idp admin-create-user`: there is no self sign-up.
+    new CfnOutput(this, "UserPoolId", { value: auth.userPool.userPoolId }).overrideLogicalId("UserPoolId");
+    new CfnOutput(this, "UserPoolClientId", { value: auth.clientId }).overrideLogicalId("UserPoolClientId");
   }
 }
