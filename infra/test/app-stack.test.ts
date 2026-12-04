@@ -165,12 +165,16 @@ describe.each(["test", "prod"] as const)("VocabApp-%s", (name) => {
     expect(mentions(migrate["Environment"], `"RESET_DATABASE":"${String(config.resetDatabase)}"`)).toBe(true);
   });
 
-  it("Scenario: The stack outputs WebUrl, ApiUrl and Commit", () => {
+  it("Scenario: The stack outputs its URLs, its commit and the user pool's ids", () => {
     const outputs = template.findOutputs("*");
-    expect(Object.keys(outputs).sort()).toEqual(["ApiUrl", "Commit", "WebUrl"]);
+    expect(Object.keys(outputs).sort()).toEqual(["ApiUrl", "Commit", "UserPoolClientId", "UserPoolId", "WebUrl"]);
     expect(outputs["WebUrl"]?.["Value"]).toBe(`https://${config.web}`);
     expect(outputs["ApiUrl"]?.["Value"]).toBe(`https://${config.api}`);
     expect(outputs["Commit"]?.["Value"]).toBe("0123456789abcdef");
+    const [pool] = Object.keys(template.findResources("AWS::Cognito::UserPool"));
+    const [client] = Object.keys(template.findResources("AWS::Cognito::UserPoolClient"));
+    expect(outputs["UserPoolId"]?.["Value"]).toEqual({ Ref: pool });
+    expect(outputs["UserPoolClientId"]?.["Value"]).toEqual({ Ref: client });
   });
 
   it(`Scenario: ${name === "prod" ? "Prod has termination protection and retains its bucket" : "Test destroys its bucket with the stack"}`, () => {
