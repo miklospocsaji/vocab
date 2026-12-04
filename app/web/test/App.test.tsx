@@ -135,7 +135,7 @@ describe("App", () => {
     renderApp(client);
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(client.signoutRedirect).toHaveBeenCalledWith({
-      extraQueryParams: { logout_uri: window.location.origin },
+      extraQueryParams: { client_id: CONFIG.clientId, logout_uri: window.location.origin },
     });
   });
 
