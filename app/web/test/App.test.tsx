@@ -61,6 +61,14 @@ function routedFetch() {
   return fetch;
 }
 
+const TAGLINE = "Practise the words you looked up on your Kindle.";
+
+function expectTaglineUnderHeading() {
+  const next = screen.getByRole("heading", { name: "Kindle Vocab" }).nextElementSibling;
+  expect(next?.tagName).toBe("P");
+  expect(next?.textContent).toBe(TAGLINE);
+}
+
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
 });
@@ -111,6 +119,29 @@ describe("App", () => {
     expect(await screen.findByText("ok")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     expect(screen.queryByText(/@/)).not.toBeInTheDocument();
+    expectTaglineUnderHeading();
+  });
+
+  it("Scenario: Tagline is shown under the heading when signed out", async () => {
+    routedFetch();
+    renderApp();
+    await screen.findByRole("button", { name: "Sign in" });
+    expectTaglineUnderHeading();
+  });
+
+  it("Scenario: Tagline is shown when signed in", async () => {
+    routedFetch();
+    renderApp(makeClient({ user: { access_token: "tok-1", expired: false } }));
+    expect(await screen.findByText("a@b.co")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expectTaglineUnderHeading();
+  });
+
+  it("Scenario: Tagline is shown while the API state is checking", () => {
+    stubFetch(() => new Promise<Response>(() => undefined));
+    renderApp();
+    expect(screen.getByRole("status")).toHaveTextContent("checking");
+    expectTaglineUnderHeading();
   });
 
   it("Scenario: Sign in starts the managed login redirect", async () => {
@@ -119,6 +150,7 @@ describe("App", () => {
     renderApp(client);
     await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
     expect(client.signinRedirect).toHaveBeenCalled();
+    expectTaglineUnderHeading();
   });
 
   it("Scenario: Signed-in user sees email from GET /me", async () => {
