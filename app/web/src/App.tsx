@@ -20,6 +20,7 @@ function Health() {
   return (
     <main>
       <h1>Kindle Vocab</h1>
+      <p>Practise the words you looked up on your Kindle.</p>
       <p>
         API: <span role="status">{state}</span>
       </p>
