@@ -86,7 +86,7 @@ export class Api extends Construct {
       integration: trajectoriesIntegration,
     });
 
-    const target =RecordTarget.fromAlias(
+    const target = RecordTarget.fromAlias(
       new ApiGatewayv2DomainProperties(domain.regionalDomainName, domain.regionalHostedZoneId),
     );
     new ARecord(this, "AliasA", { zone: props.zone, recordName: props.domainName, target });
