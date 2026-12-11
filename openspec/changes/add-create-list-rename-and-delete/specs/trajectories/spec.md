@@ -87,15 +87,15 @@ A name SHALL be 1 to 60 characters once trimmed, on create and on rename. A name
 - **THEN** the created trajectory is named "Novels"
 
 ### Requirement: PATCH /trajectories/{id} renames a trajectory
-`PATCH /trajectories/{id}` with a name SHALL rename the caller's trajectory and return it. Its languages SHALL never change. A name already used by another of the caller's trajectories, ignoring case, SHALL get 409 with a message.
+`PATCH /trajectories/{id}` with a name SHALL rename the caller's trajectory and return it. Its languages SHALL never change: a request that includes a foreign or own language SHALL get 400 with a message. A name already used by another of the caller's trajectories, ignoring case, SHALL get 409 with a message.
 
 #### Scenario: Rename changes only the name
 - **WHEN** a caller renames their `en` → `hu` trajectory to "Thrillers"
 - **THEN** the response holds the trajectory named "Thrillers" with languages still `en` and `hu`, and a later `GET /trajectories` shows the new name
 
-#### Scenario: Languages cannot be changed by rename
-- **WHEN** a caller sends `PATCH /trajectories/{id}` with a name and different languages
-- **THEN** the trajectory's languages are unchanged
+#### Scenario: Rename with languages in the request is refused with 400
+- **WHEN** a caller sends `PATCH /trajectories/{id}` with a name and a foreign or own language
+- **THEN** the response is 400 with a message, and the trajectory's name and languages are unchanged
 
 #### Scenario: Duplicate name on rename is refused with 409
 - **WHEN** a caller renames a trajectory to a name another of their trajectories has, in different case

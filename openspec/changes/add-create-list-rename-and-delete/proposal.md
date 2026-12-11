@@ -11,7 +11,8 @@ A learner studies one or more foreign languages, each into their own language (b
 - The name is required: 1 to 60 characters once trimmed, and unique per user regardless of case. When no name is given, it defaults to "<foreign> → <own>". After creation, only the name can change.
 - The database enforces the constraints as well as the API.
 - New authenticated API routes: `GET /trajectories`, `POST /trajectories` (201), `PATCH /trajectories/{id}` and `DELETE /trajectories/{id}` (204).
-  - Invalid input gets 400 and a duplicate gets 409, each with a message the web app can show.
+  - Invalid input gets 400 and a duplicate gets 409, each with a message the web app can show. The owner confirmed 409 for a duplicate pair or name.
+  - A `PATCH` that includes a foreign or own language gets 400 rather than silently ignoring it, so a client that tries to change the languages learns that it cannot (owner decision).
   - Another user's trajectory, or one that does not exist, gets 404, never 403.
   - The caller's user row is created on first use, as `GET /me` does.
 - Web app home page, for signed-in users: a "Trajectories" list, a create form, and "Rename" and "Delete" buttons with confirmation before a delete. These work on a 390 × 844 touch screen.
@@ -42,4 +43,4 @@ None. `auth` already requires a JWT authorizer on every route except `GET /healt
 - `infra/src/app-stack.ts` and `infra/src/app/**`: the new routes and Lambdas. They sit behind the existing JWT authorizer, outside the VPC, and reach the database through the Data API (ADR 0007). Synth stays free of credentials and lookups, with no Docker assets (ADR 0006).
 - Unchanged: the base stacks, `infra/config.ts`, `infra/bin/`, `infra/scripts/`, the package manifests and the lockfile.
 - The `test` database is rebuilt on every deploy of a new commit, so trajectories in `test` do not survive a deploy. This is expected.
-- **Complexity: large.** The change adds new infrastructure (routes and Lambdas in the app stack), a schema change and new contracts. It is also security-relevant: it is the first per-user data and must isolate each user's data from every other user. `openspec/config.yaml` rates "new infrastructure, or anything touching auth or security" as large, even though only one capability's spec changes.
+- **Complexity: large.** The change adds new infrastructure (routes and Lambdas in the app stack), a schema change and new contracts. It is also security-relevant: it is the first per-user data and must isolate each user's data from every other user. `openspec/config.yaml` rates "new infrastructure, or anything touching auth or security" as large, even though only one capability's spec changes. The owner accepted this rating.
