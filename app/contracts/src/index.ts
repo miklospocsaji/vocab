@@ -9,3 +9,15 @@ export {
 export type { ParseVocabDb, ReimportVocab } from "./vocab-import.ts";
 export { HealthResponse } from "./health.ts";
 export { MeResponse, WebConfig } from "./auth.ts";
+export {
+  ApiErrorResponse,
+  CreateTrajectoryRequest,
+  Language,
+  LANGUAGE_CODES,
+  LANGUAGE_NAMES,
+  RenameTrajectoryRequest,
+  Trajectory,
+  TrajectoryListResponse,
+  TrajectoryName,
+  TRAJECTORY_NAME_MAX,
+} from "./trajectories.ts";
