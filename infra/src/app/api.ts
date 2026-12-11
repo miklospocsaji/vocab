@@ -72,7 +72,21 @@ export class Api extends Construct {
     props.database.grant(me);
     api.addRoutes({ path: "/me", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("Me", me) });
 
-    const target = RecordTarget.fromAlias(
+    const trajectories = nodeFunction(this, "TrajectoriesFunction", {
+      entry: "app/api/src/handlers/trajectories.ts",
+      description: "/trajectories: lists, creates, renames and deletes the caller's trajectories",
+      environment: { ...props.database.environment, USERINFO_URL: props.auth.userInfoUrl },
+    });
+    props.database.grant(trajectories);
+    const trajectoriesIntegration = new HttpLambdaIntegration("Trajectories", trajectories);
+    api.addRoutes({ path: "/trajectories", methods: [HttpMethod.GET, HttpMethod.POST], integration: trajectoriesIntegration });
+    api.addRoutes({
+      path: "/trajectories/{id}",
+      methods: [HttpMethod.PATCH, HttpMethod.DELETE],
+      integration: trajectoriesIntegration,
+    });
+
+    const target =RecordTarget.fromAlias(
       new ApiGatewayv2DomainProperties(domain.regionalDomainName, domain.regionalHostedZoneId),
     );
     new ARecord(this, "AliasA", { zone: props.zone, recordName: props.domainName, target });
