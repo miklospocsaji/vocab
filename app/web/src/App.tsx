@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Route, Routes } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
+import { Trajectories } from "./Trajectories.tsx";
 import { fetchHealth, type HealthState } from "./api.ts";
 
 // The walking skeleton's only page: the app's name and whether the API reaches its database.
@@ -29,6 +30,7 @@ function Health() {
           <button type="button" onClick={() => void auth.signOut()}>
             Sign out
           </button>
+          <Trajectories />
         </>
       ) : (
         <>
