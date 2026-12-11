@@ -87,6 +87,22 @@ describe("PATCH and DELETE /trajectories/{id}", () => {
     expect((await list("sub-1")).map((x) => x.name)).toEqual(["Books", "Novels"]);
   });
 
+  it("Scenario: Blank name is refused", async () => {
+    const t = await create("sub-1", { foreignLanguage: "en", ownLanguage: "hu", name: "Books" });
+    const res = await patch("sub-1", t.id, { name: "   " });
+    expect(res.statusCode).toBe(400);
+    expect(message(res).length).toBeGreaterThan(0);
+    expect(await list("sub-1")).toEqual([t]);
+  });
+
+  it("Scenario: Name over 60 characters is refused", async () => {
+    const t = await create("sub-1", { foreignLanguage: "en", ownLanguage: "hu", name: "Books" });
+    const res = await patch("sub-1", t.id, { name: "a".repeat(61) });
+    expect(res.statusCode).toBe(400);
+    expect(message(res).length).toBeGreaterThan(0);
+    expect(await list("sub-1")).toEqual([t]);
+  });
+
   it("Scenario: Delete answers 204 and removes the trajectory", async () => {
     const t = await create("sub-1", { foreignLanguage: "en", ownLanguage: "hu", name: "Books" });
     const keep = await create("sub-1", { foreignLanguage: "de", ownLanguage: "hu", name: "Keep" });
