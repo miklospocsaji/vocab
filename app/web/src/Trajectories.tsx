@@ -38,19 +38,22 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
   return (
     <li>
       {editing ? (
-        <div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
           <input
             type="text"
             aria-label="Name"
-            style={control}
+            style={{ ...control, display: "block" }}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value);
             }}
-          />{" "}
-          <button type="button" onClick={() => void save()}>
-            Save
-          </button>{" "}
+          />
+          <button type="submit">Save</button>{" "}
           <button
             type="button"
             onClick={() => {
@@ -60,13 +63,13 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           >
             Cancel
           </button>
-        </div>
+        </form>
       ) : (
-        <div style={{ whiteSpace: "nowrap" }}>
-          <strong style={wrap}>{t.name}</strong>{" "}
-          <span>
+        <div>
+          <strong style={{ ...wrap, display: "block" }}>{t.name}</strong>
+          <span style={{ ...wrap, display: "block" }}>
             {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
-          </span>{" "}
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -81,7 +84,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           </button>
         </div>
       )}
-      {error !== undefined && <p role="alert">{error}</p>}
+      {error !== undefined && <p role="alert" style={wrap}>{error}</p>}
     </li>
   );
 }
