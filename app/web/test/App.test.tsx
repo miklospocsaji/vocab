@@ -165,6 +165,33 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
   });
 
+  it("Scenario: Signed-out visitor sees no trajectories", async () => {
+    const fetch = routedFetch();
+    // A signed-in session shows the trajectories, so the absence below is not vacuous.
+    const signedIn = render(
+      <MemoryRouter>
+        <AuthProvider
+          createClient={
+            (() => makeClient({ user: { access_token: "tok-1", expired: false } })) as unknown as CreateAuthClient
+          }
+        >
+          <App />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("heading", { name: "Trajectories" })).toBeInTheDocument();
+    signedIn.unmount();
+    fetch.mockClear();
+
+    renderApp();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Trajectories" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument();
+    const urls = fetch.mock.calls.map(([u]) => (typeof u === "string" ? u : ""));
+    expect(urls.some((u) => u.endsWith("/trajectories"))).toBe(false);
+  });
+
   it("Scenario: Web app uses settings from config.json", async () => {
     const fetch = routedFetch();
     const created = renderApp();
