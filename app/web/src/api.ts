@@ -1,4 +1,58 @@
-import { HealthResponse, MeResponse } from "@vocab/contracts";
+import {
+  ApiErrorResponse,
+  HealthResponse,
+  MeResponse,
+  Trajectory,
+  TrajectoryListResponse,
+  type CreateTrajectoryRequest,
+} from "@vocab/contracts";
+
+export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
+
+async function call<T>(
+  token: string,
+  method: string,
+  path: string,
+  body: unknown,
+  parse: (json: unknown) => T,
+): Promise<ApiResult<T>> {
+  try {
+    const headers: Record<string, string> = { accept: "application/json", authorization: `Bearer ${token}` };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const response = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!response.ok) {
+      const parsed = ApiErrorResponse.safeParse(await response.json().catch(() => undefined));
+      return {
+        ok: false,
+        message: parsed.success ? parsed.data.message : `Something went wrong (status ${String(response.status)})`,
+      };
+    }
+    const json: unknown = response.status === 204 ? undefined : await response.json();
+    return { ok: true, value: parse(json) };
+  } catch {
+    return { ok: false, message: "Something went wrong (status 0)" };
+  }
+}
+
+export function listTrajectories(token: string): Promise<ApiResult<Trajectory[]>> {
+  return call(token, "GET", "/trajectories", undefined, (j) => TrajectoryListResponse.parse(j).trajectories);
+}
+
+export function createTrajectory(token: string, body: CreateTrajectoryRequest): Promise<ApiResult<Trajectory>> {
+  return call(token, "POST", "/trajectories", body, (j) => Trajectory.parse(j));
+}
+
+export function renameTrajectory(token: string, id: string, name: string): Promise<ApiResult<Trajectory>> {
+  return call(token, "PATCH", `/trajectories/${id}`, { name }, (j) => Trajectory.parse(j));
+}
+
+export function deleteTrajectory(token: string, id: string): Promise<ApiResult<null>> {
+  return call(token, "DELETE", `/trajectories/${id}`, undefined, () => null);
+}
 
 /** `GET /me` with the access token as a bearer token; rejects on any failure. */
 export async function fetchMe(accessToken: string, signal?: AbortSignal): Promise<MeResponse> {

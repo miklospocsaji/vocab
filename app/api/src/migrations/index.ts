@@ -1,9 +1,11 @@
 import type { Migration } from "../migrate.ts";
 import { createUsers } from "./0001-create-users.ts";
+import { createTrajectories } from "./0002-create-trajectories.ts";
+import { indexTrajectoryNames } from "./0003-index-trajectory-names.ts";
 
 /**
  * Every migration, in the order they apply (ADR 0007). Append only: never edit, reorder or
  * remove one that has shipped. Each is a module exporting its SQL, so nothing is bundled
  * besides code. The first comes with the first feature that needs a table.
  */
-export const migrations: readonly Migration[] = [createUsers];
+export const migrations: readonly Migration[] = [createUsers, createTrajectories, indexTrajectoryNames];
