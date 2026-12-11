@@ -53,7 +53,7 @@ function conflictOf(error: unknown, pair: string | undefined, name: string): Con
 
 export async function listTrajectories(db: Db, userId: string): Promise<Trajectory[]> {
   const rows = await db.query<TrajectoryRow>(
-    `SELECT ${COLUMNS} FROM app.trajectories WHERE user_id = :userId ORDER BY created_at, id`,
+    `SELECT ${COLUMNS} FROM app.trajectories WHERE user_id = :userId::uuid ORDER BY created_at, id`,
     { userId },
   );
   return rows.map(toTrajectory);
@@ -67,7 +67,7 @@ export async function createTrajectory(
   try {
     const rows = await db.query<TrajectoryRow>(
       "INSERT INTO app.trajectories (user_id, name, foreign_language, own_language) " +
-        `VALUES (:userId, :name, :foreignLanguage, :ownLanguage) RETURNING ${COLUMNS}`,
+        `VALUES (:userId::uuid, :name, :foreignLanguage, :ownLanguage) RETURNING ${COLUMNS}`,
       {
         userId,
         name: input.name,
@@ -94,7 +94,7 @@ export async function renameTrajectory(
 ): Promise<Trajectory | Conflict | NotFound> {
   try {
     const rows = await db.query<TrajectoryRow>(
-      `UPDATE app.trajectories SET name = :name WHERE id = :id AND user_id = :userId RETURNING ${COLUMNS}`,
+      `UPDATE app.trajectories SET name = :name WHERE id = :id::uuid AND user_id = :userId::uuid RETURNING ${COLUMNS}`,
       { id, userId, name },
     );
     const row = rows[0];
@@ -109,7 +109,7 @@ export async function renameTrajectory(
 
 export async function deleteTrajectory(db: Db, userId: string, id: string): Promise<boolean> {
   const rows = await db.query<{ id: string }>(
-    "DELETE FROM app.trajectories WHERE id = :id AND user_id = :userId RETURNING id",
+    "DELETE FROM app.trajectories WHERE id = :id::uuid AND user_id = :userId::uuid RETURNING id",
     { id, userId },
   );
   return rows.length > 0;
