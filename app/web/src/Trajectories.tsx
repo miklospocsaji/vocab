@@ -62,7 +62,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           </button>
         </div>
       ) : (
-        <div>
+        <div style={{ whiteSpace: "nowrap" }}>
           <strong style={wrap}>{t.name}</strong>{" "}
           <span>
             {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
