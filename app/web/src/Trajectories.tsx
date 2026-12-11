@@ -1,10 +1,90 @@
 import { LANGUAGE_CODES, LANGUAGE_NAMES, Language, type Trajectory } from "@vocab/contracts";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { useAuth } from "./AuthProvider.tsx";
-import { createTrajectory, listTrajectories } from "./api.ts";
+import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
 
 const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
 const wrap = { overflowWrap: "anywhere" } as const;
+
+function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDeleted: (id: string) => void }) {
+  const auth = useAuth();
+  const t = props.item;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(t.name);
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  async function save() {
+    setError(undefined);
+    const token = await auth.getAccessToken();
+    if (token === null) return;
+    const result = await renameTrajectory(token, t.id, draft);
+    if (result.ok) {
+      setEditing(false);
+      props.onChange(result.value);
+    } else {
+      setError(result.message);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete trajectory ${t.name}?`)) return;
+    const token = await auth.getAccessToken();
+    if (token === null) return;
+    const result = await deleteTrajectory(token, t.id);
+    if (result.ok) props.onDeleted(t.id);
+    else setError(result.message);
+  }
+
+  return (
+    <li>
+      {editing ? (
+        <div>
+          <input
+            type="text"
+            aria-label="Name"
+            style={control}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+            }}
+          />{" "}
+          <button type="button" onClick={() => void save()}>
+            Save
+          </button>{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(false);
+              setError(undefined);
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div>
+          <strong style={wrap}>{t.name}</strong>{" "}
+          <span>
+            {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
+          </span>{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(t.name);
+              setEditing(true);
+            }}
+          >
+            Rename
+          </button>{" "}
+          <button type="button" onClick={() => void remove()}>
+            Delete
+          </button>
+        </div>
+      )}
+      {error !== undefined && <p role="alert">{error}</p>}
+    </li>
+  );
+}
 
 export function Trajectories() {
   const auth = useAuth();
@@ -58,12 +138,16 @@ export function Trajectories() {
         ) : (
           <ul>
             {items.map((t) => (
-              <li key={t.id}>
-                <span style={wrap}>{t.name}</span>{" "}
-                <span>
-                  {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
-                </span>
-              </li>
+              <Row
+                key={t.id}
+                item={t}
+                onChange={(u) => {
+                  setItems((cur) => (cur ?? []).map((x) => (x.id === u.id ? u : x)));
+                }}
+                onDeleted={(id) => {
+                  setItems((cur) => (cur ?? []).filter((x) => x.id !== id));
+                }}
+              />
             ))}
           </ul>
         ))}
