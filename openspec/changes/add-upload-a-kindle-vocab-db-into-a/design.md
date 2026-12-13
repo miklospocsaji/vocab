@@ -102,6 +102,18 @@ The `handler` decodes `event.body` with `Buffer.from(body, "base64")` when `isBa
   - Otherwise `Added ${b} books, ${w} words and ${l} lookups.`, plus `Skipped ${s} lookups from books in other languages.` when `s > 0`.
 - Layout: the existing `control` style (`maxWidth: 100%`, `border-box`) on the file input and button, and `overflowWrap: anywhere` on the messages. The control is checked by the existing 390 × 844 happy-dom approach.
 
+#### The existing phone-fit test must change (task 1.6)
+
+`app/web/test/Trajectories-edit.test.tsx`, "Scenario: Trajectory screen fits a phone", asserts that **every** `select, input, button` on the trajectory screen is enabled (`toBeEnabled()`) before it dispatches a tap. Once each row renders `<Upload>`, its "Upload" button is disabled until a file is chosen, as the spec "Upload is disabled until a file is chosen" requires. So any correct implementation fails that assertion unchanged. Task 1.6 therefore edits this test as part of its work; the file is under `app/web/test/`, inside the change's allowed paths.
+
+- The edit: after the rows are shown and before the control loop, the test chooses a small file (`new File([new Uint8Array([1])], "vocab.db")`, via `userEvent.upload`) in each row's "Kindle vocab.db" field. Every "Upload" button is then enabled, and the loop keeps asserting that every select, field and button is enabled and tappable. No upload is pressed, so no request is sent. The minimum control count (`>= 7`) still holds and may be raised to include the new controls.
+- Nothing else in that test changes: the width checks and the Rename/Delete checks stay as they are.
+- Options weighed:
+  - **Choose a file in the test first (chosen).** It keeps the test's intent ("every control can be tapped") and also covers the new upload controls, and the trajectory scenario's wording ("every select, field and button can be tapped") is still proved.
+  - Exclude disabled buttons from the enabled check: weaker, because a control that is wrongly disabled would no longer be caught.
+  - Keep "Upload" enabled and refuse a press without a file, or use `aria-disabled`: contradicts the `vocab-import` requirement that the button is disabled until a file is chosen.
+- The phone-fit scenario of `vocab-import` ("Upload control fits a phone") is proved in `app/web/test/Upload.test.tsx` the same way, rendering a row with a chosen file and a shown result.
+
 ## Contracts
 
 - **New `app/contracts/src/uploads.ts`:**
@@ -130,6 +142,7 @@ The `handler` decodes `event.body` with `Buffer.from(body, "base64")` when `isBa
 - **Text Postgres cannot store.** A string with a NUL character (`\u0000`) is rejected by `jsonb` and `text`. Such a file fails with 500 and stores nothing, because the transaction rolls back. Kindle does not write NULs, so the design accepts this.
 - **Concurrent uploads into one trajectory.** The primary keys plus `ON CONFLICT DO NOTHING` keep both uploads correct. Each counts only its own inserts.
 - **A trajectory deleted during an upload.** The foreign key fails, the transaction rolls back, and the caller gets 500. This is rare and leaves no partial data.
+- **Existing web tests assume every control is enabled.** The upload button is disabled by design until a file is chosen, so the existing phone-fit test is updated in task 1.6 (see `app/web`). Other existing web tests that count or query buttons by role should use names ("Rename", "Delete", "Upload") rather than positions, so the added controls do not shift them.
 - **`node:sqlite` in the bundle.** It must stay external. Synth in CI bundles the handler; the CDK test catches a bundling failure.
 
 ## Open questions
