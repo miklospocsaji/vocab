@@ -65,7 +65,7 @@ An upload SHALL be stored in one unit: when any part of storing it fails, no boo
 - **THEN** the response is an error and the trajectory holds exactly the books, words and lookups it held before the upload
 
 ### Requirement: POST /trajectories/{id}/uploads imports a vocab.db
-`POST /trajectories/{id}/uploads` SHALL take the file's bytes as an `application/octet-stream` body, require the JWT authorizer and answer 200 with the numbers of books, words and lookups added and of lookups skipped, validating against a contract in `app/contracts`. The file SHALL NOT be kept after the import. The route's Lambda timeout SHALL exceed 15 seconds and not exceed 30.
+`POST /trajectories/{id}/uploads` SHALL take the file's bytes as an `application/octet-stream` body, require the JWT authorizer and answer 200 with the numbers of books, words and lookups added and of lookups skipped, validating against a contract in `app/contracts`. The file SHALL NOT be kept after the import. The route's Lambda timeout SHALL be 30 seconds.
 
 #### Scenario: Upload answers 200 with the counts
 - **WHEN** a caller uploads `app/fixtures/vocab-older.db` into their empty `en` → `hu` trajectory
@@ -77,7 +77,7 @@ An upload SHALL be stored in one unit: when any part of storing it fails, no boo
 
 #### Scenario: Upload Lambda outlasts a paused database
 - **WHEN** the app stack is synthesised
-- **THEN** the Lambda behind `POST /trajectories/{id}/uploads` has a timeout of more than 15 seconds and at most 30 seconds
+- **THEN** the Lambda behind `POST /trajectories/{id}/uploads` has a timeout of 30 seconds
 
 #### Scenario: Large file is stored
 - **WHEN** a test-created file with 2,000 words and 3,000 lookups in an English book is uploaded into an empty `en` → `hu` trajectory
