@@ -21,3 +21,5 @@ export {
   TrajectoryName,
   TRAJECTORY_NAME_MAX,
 } from "./trajectories.ts";
+export { UPLOAD_MAX_BYTES, UPLOAD_MESSAGES, UploadResponse } from "./uploads.ts";
+export type { SelectVocabForLanguage, VocabSelection } from "./uploads.ts";
