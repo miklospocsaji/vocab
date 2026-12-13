@@ -63,5 +63,5 @@ Built by hand (the owner or a local Claude Code session), in this order. Tests c
 ## 9. Wrap up
 
 - [x] 9.1 ADRs 0006 and 0007 to `accepted`; `pnpm check` and CI green; merge
-- [ ] 9.2 From `master`: `pnpm infra:deploy --env prod`; `https://vocab.logtion.app` shows "ok", and `https://api.vocab.logtion.app/health` answers 200 with `master`'s commit; a second `prod` deploy applies no migration (new commit needed, even an empty one is ok)
-- [ ] 9.3 Reset `test` to `master`, and archive the change (`openspec archive add-app-foundations --yes`)
+- [x] 9.2 From `master`: `pnpm infra:deploy --env prod`; `https://vocab.logtion.app` shows "ok", and `https://api.vocab.logtion.app/health` answers 200 with `master`'s commit; a second `prod` deploy applies no migration (new commit needed, even an empty one is ok)
+- [x] 9.3 Reset `test` to `master`, and archive the change (`openspec archive add-app-foundations --yes`)
