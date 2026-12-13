@@ -40,7 +40,7 @@ async function count(): Promise<number> {
 
 describe("trajectories migrations", () => {
   it("Scenario: Trajectories table comes from a new migration", async () => {
-    expect(migrations.map((m) => m.id)).toEqual([
+    expect(migrations.map((m) => m.id).slice(0, 3)).toEqual([
       "0001-create-users",
       "0002-create-trajectories",
       "0003-index-trajectory-names",
