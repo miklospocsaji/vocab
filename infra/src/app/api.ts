@@ -86,6 +86,19 @@ export class Api extends Construct {
       integration: trajectoriesIntegration,
     });
 
+    const uploads = nodeFunction(this, "UploadsFunction", {
+      entry: "app/api/src/handlers/uploads.ts",
+      description: "POST /trajectories/{id}/uploads: imports a Kindle vocab.db into a trajectory",
+      environment: { ...props.database.environment },
+      timeout: Duration.seconds(30),
+    });
+    props.database.grant(uploads);
+    api.addRoutes({
+      path: "/trajectories/{id}/uploads",
+      methods: [HttpMethod.POST],
+      integration: new HttpLambdaIntegration("Uploads", uploads),
+    });
+
     const target = RecordTarget.fromAlias(
       new ApiGatewayv2DomainProperties(domain.regionalDomainName, domain.regionalHostedZoneId),
     );
