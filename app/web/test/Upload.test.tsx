@@ -168,14 +168,35 @@ describe("Upload control", () => {
   });
 
   it("Scenario: Upload control fits a phone", async () => {
-    routedFetch(() => json(counts(4, 492, 550, 12), 200));
+    const fetch = routedFetch(() => json(counts(4, 492, 550, 12), 200));
     vi.stubGlobal("innerWidth", 390);
     vi.stubGlobal("innerHeight", 844);
+    const phoneMatch = (query: string) => {
+      const max = /max-width:\s*(\d+)px/.exec(query);
+      const min = /min-width:\s*(\d+)px/.exec(query);
+      return (max === null || 390 <= Number(max[1])) && (min === null || 390 >= Number(min[1]));
+    };
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: phoneMatch(query),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          dispatchEvent: () => false,
+          onchange: null,
+        }) as unknown as MediaQueryList,
+    );
+    window.matchMedia = globalThis.matchMedia;
     renderIt();
     const r = await row();
     await choose(r, fileOf());
     await press(r);
     await within(r).findByText("Added 4 books, 492 words and 550 lookups.");
+    expect(uploadCalls(fetch)).toHaveLength(1);
     const field = within(r).getByLabelText("Kindle vocab.db");
     expect(field).toBeInTheDocument();
     for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
