@@ -198,6 +198,11 @@ describe("Trajectories rename, delete and phone fit", () => {
       }
       expect(el.getAttribute("width") === null || Number(el.getAttribute("width")) <= 390).toBe(true);
     }
+    // Each row's "Upload" button is disabled until a file is chosen: choose a small one in
+    // every upload field, so the loop below can still assert that every control is enabled.
+    for (const field of screen.queryAllByLabelText("Kindle vocab.db")) {
+      await userEvent.upload(field, new File([new Uint8Array([1])], "vocab.db"));
+    }
     const controls = [
       ...document.body.querySelectorAll<HTMLElement>("select, input, button"),
     ];
