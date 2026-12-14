@@ -104,11 +104,15 @@ A name SHALL be 1 to 60 characters once trimmed, on create and on rename. A name
 - **THEN** the response is 409 with a message, and the name is unchanged
 
 ### Requirement: DELETE /trajectories/{id} deletes a trajectory
-`DELETE /trajectories/{id}` SHALL delete the caller's trajectory and answer 204 with no body.
+`DELETE /trajectories/{id}` SHALL delete the caller's trajectory and answer 204 with no body. It SHALL also delete the books, words and lookups stored in that trajectory, and SHALL NOT change those of any other trajectory.
 
 #### Scenario: Delete answers 204 and removes the trajectory
 - **WHEN** a caller deletes one of their trajectories
 - **THEN** the response is 204, and a later `GET /trajectories` no longer lists it
+
+#### Scenario: Delete removes the trajectory's uploaded data
+- **WHEN** `app/fixtures/vocab.db` was uploaded into two English trajectories and the caller deletes the first one
+- **THEN** no book, word or lookup of the first trajectory remains stored, and the second trajectory still holds its 4 books, 640 words and 733 lookups
 
 ### Requirement: Other users' trajectories are not found
 Rename and delete SHALL act only on the caller's own trajectories. A trajectory of another user, or an id that does not exist, SHALL get 404 and never 403, so its existence is not revealed. The trajectory SHALL be left unchanged.

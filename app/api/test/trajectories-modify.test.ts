@@ -106,10 +106,30 @@ describe("PATCH and DELETE /trajectories/{id}", () => {
   it("Scenario: Delete answers 204 and removes the trajectory", async () => {
     const t = await create("sub-1", { foreignLanguage: "en", ownLanguage: "hu", name: "Books" });
     const keep = await create("sub-1", { foreignLanguage: "de", ownLanguage: "hu", name: "Keep" });
+    for (const traj of [t.id, keep.id]) {
+      await db.query(
+        "INSERT INTO app.trajectory_books (trajectory_id, kindle_id) VALUES (:t::uuid, 'b1')",
+        { t: traj },
+      );
+      await db.query(
+        "INSERT INTO app.trajectory_words (trajectory_id, kindle_id) VALUES (:t::uuid, 'w1')",
+        { t: traj },
+      );
+      await db.query(
+        "INSERT INTO app.trajectory_lookups (trajectory_id, kindle_id, word_kindle_id, book_kindle_id) VALUES (:t::uuid, 'l1', 'w1', 'b1')",
+        { t: traj },
+      );
+    }
     const res = await del("sub-1", t.id);
     expect(res.statusCode).toBe(204);
     expect(res.body).toBe("");
     expect(await list("sub-1")).toEqual([keep]);
+    for (const table of ["trajectory_books", "trajectory_words", "trajectory_lookups"]) {
+      const rows = await db.query<{ trajectory_id: string }>(
+        `SELECT trajectory_id FROM app.${table}`,
+      );
+      expect(rows.map((r) => r.trajectory_id)).toEqual([keep.id]);
+    }
   });
 
   it("Scenario: Another user's trajectory gets 404", async () => {

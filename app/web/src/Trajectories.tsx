@@ -1,6 +1,7 @@
 import { LANGUAGE_CODES, LANGUAGE_NAMES, Language, type Trajectory } from "@vocab/contracts";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { useAuth } from "./AuthProvider.tsx";
+import { Upload } from "./Upload.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
 
 const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
@@ -70,20 +71,23 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           <span style={{ ...wrap, display: "block" }}>
             {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(t.name);
-              setEditing(true);
-            }}
-          >
-            Rename
-          </button>{" "}
-          <button type="button" onClick={() => void remove()}>
-            Delete
-          </button>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5em" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(t.name);
+                setEditing(true);
+              }}
+            >
+              Rename
+            </button>
+            <button type="button" onClick={() => void remove()}>
+              Delete
+            </button>
+          </div>
         </div>
       )}
+      <Upload trajectoryId={t.id} />
       {error !== undefined && <p role="alert" style={wrap}>{error}</p>}
     </li>
   );
