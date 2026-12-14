@@ -38,9 +38,13 @@
 - **WHEN** the caller requests page 26 of the words of a trajectory holding `app/fixtures/vocab.db`
 - **THEN** the response holds 15 words and a total of 640
 
-#### Scenario: Page past the end holds no words
+#### Scenario: Page past the end is refused
 - **WHEN** the caller requests page 27 of the words of a trajectory holding `app/fixtures/vocab.db`
-- **THEN** the response is 200 with no words and a total of 640
+- **THEN** the response is 400 with a message
+
+#### Scenario: First page of a trajectory without words is empty
+- **WHEN** the caller requests page 1 of the words of a trajectory with no stored words
+- **THEN** the response is 200 with no words and a total of 0
 
 #### Scenario: Large trajectory is paged
 - **WHEN** a test-created file with 2,500 words and 3,000 lookups in an English book was uploaded into an `en` → `hu` trajectory and the caller requests page 1 and page 100 of its words
@@ -55,7 +59,7 @@
 - **THEN** the response is 404 with the message "Trajectory not found"
 
 ### Requirement: Words are sorted in a fixed order
-The words SHALL be sorted by last lookup, newest first (the default); by number of lookups, most first, then by last lookup, newest first; or by word, A to Z, ignoring case. Remaining ties SHALL be broken by Kindle word id, so the same data always gives the same order. An unknown sort, or a page that is not a whole number of at least 1, SHALL get 400 with a message.
+The words SHALL be sorted by last lookup, newest first (the default); by number of lookups, most first, then by last lookup, newest first; or by word, A to Z, ignoring case. Remaining ties SHALL be broken by Kindle word id, so the same data always gives the same order. An unknown sort, a page that is not a whole number of at least 1, or a page past the last page SHALL get 400 with a message. Page 1 SHALL always be valid, even with no matching words.
 
 #### Scenario: Most lookups order
 - **WHEN** the caller requests the words of a trajectory holding `app/fixtures/vocab.db` sorted by most lookups
@@ -116,7 +120,7 @@ The route SHALL return every stored lookup of the word in the caller's trajector
 - **THEN** the response is 404
 
 ### Requirement: Web app shows a trajectory's page
-Each trajectory name in the list SHALL link to `/trajectories/<id>`. That page SHALL show a link back to the list, the name, both languages by English name and the totals as "<n> books, <n> words, <n> lookups". With no stored words it SHALL show "No words yet. Upload a Kindle vocab.db first." For another user's or an unknown trajectory it SHALL show "Trajectory not found" and no upload.
+Each trajectory name in the list SHALL link to `/trajectories/<id>`. That page SHALL show a link "<<<" back to the list, the name, both languages by English name and the totals as "<n> books, <n> words, <n> lookups". With no stored words it SHALL show "No words yet. Upload a Kindle vocab.db first." For another user's or an unknown trajectory it SHALL show "Trajectory not found" and no upload.
 
 #### Scenario: Trajectory name links to its page
 - **WHEN** a signed-in user's trajectory list is shown
@@ -124,7 +128,11 @@ Each trajectory name in the list SHALL link to `/trajectories/<id>`. That page S
 
 #### Scenario: Page shows name, languages and totals
 - **WHEN** a signed-in user opens the page of an `en` → `hu` trajectory holding `app/fixtures/vocab.db`
-- **THEN** the page shows its name, "English" and "Hungarian", "4 books, 640 words, 733 lookups", and a link back to the list
+- **THEN** the page shows its name, "English" and "Hungarian", "4 books, 640 words, 733 lookups", and a link "<<<" back to the list
+
+#### Scenario: Back link returns to the list
+- **WHEN** a signed-in user on a trajectory's page follows the link "<<<"
+- **THEN** the trajectory list is shown
 
 #### Scenario: Page without words shows the empty message
 - **WHEN** a signed-in user opens the page of a trajectory with no stored words
@@ -139,7 +147,7 @@ Each trajectory name in the list SHALL link to `/trajectories/<id>`. That page S
 - **THEN** no element is wider than the screen, every control can be tapped, and long book titles wrap
 
 ### Requirement: Web app shows the words in a paged table
-The page SHALL show one row per word, 25 per page: the word, followed by its stem in parentheses when they differ ignoring case; the number of lookups; the date of the last lookup; and that lookup's book, followed by "+<n> more" when the word was looked up in n other books. "Previous", "Next" and "Page <p> of <total>" SHALL move between pages.
+The page SHALL show one row per word, 25 per page: the word, followed by its stem in parentheses when they differ ignoring case; the number of lookups; the date of the last lookup as YYYY-MM-DD; and that lookup's book, followed by "+<n> more" when the word was looked up in n other books. "Previous", "Next" and "Page <p> of <total>" SHALL move between pages.
 
 #### Scenario: Default table matches the fixture
 - **WHEN** a signed-in user opens the page of a trajectory holding `app/fixtures/vocab.db`
@@ -152,6 +160,10 @@ The page SHALL show one row per word, 25 per page: the word, followed by its ste
 #### Scenario: Stem differing only in case is not shown
 - **WHEN** the table shows the word "Rocky" with the stem "rocky"
 - **THEN** the row shows "Rocky" with no stem in parentheses
+
+#### Scenario: Last lookup date is shown as YYYY-MM-DD
+- **WHEN** the table shows a word whose last lookup was on 3 March 2021
+- **THEN** the row shows the date "2021-03-03"
 
 #### Scenario: Word from other books shows more
 - **WHEN** the table shows a word last looked up in "Book B" and also looked up in one other book
@@ -193,11 +205,11 @@ The page SHALL offer a book filter of "All books" and each book, each showing it
 - **THEN** page 1 is shown with the same book and sort
 
 ### Requirement: Web app shows a word's sentences
-Opening a row SHALL show every lookup of the word, newest first, each with its sentence, book title and date. With a book chosen, only that book's lookups SHALL be shown. A lookup without a sentence SHALL show "No sentence stored".
+Opening a row SHALL show every lookup of the word, newest first, each with its sentence, book title, and date and time as "YYYY-MM-DD HH:MM:SS", since one word can be looked up several times a day. With a book chosen, only that book's lookups SHALL be shown. A lookup without a sentence SHALL show "No sentence stored".
 
 #### Scenario: Opening propulsion shows six sentences
 - **WHEN** a signed-in user opens the row "propulsion" in a trajectory holding `app/fixtures/vocab.db` with "All books" chosen
-- **THEN** six sentences are shown, newest first, each with its book and date
+- **THEN** six sentences are shown, newest first, each with its book and its date and time in the form "YYYY-MM-DD HH:MM:SS"
 
 #### Scenario: Sentences follow the chosen book
 - **WHEN** a book is chosen and a signed-in user opens a word that was also looked up in other books

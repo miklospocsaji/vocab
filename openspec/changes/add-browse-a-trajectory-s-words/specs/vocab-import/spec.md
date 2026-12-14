@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Web app uploads on a trajectory's page
-A trajectory's page SHALL have the list's upload: the "Kindle vocab.db" field, the "Upload" button and the same messages. The list keeps its upload. After an upload that added something, the totals, book filter and table SHALL show the new data without a reload, keeping the chosen book and sort, going to page 1 and keeping the result message. A refused or failed upload SHALL leave the table as it was.
+A trajectory's page SHALL have the list's upload: the "Kindle vocab.db" field, the "Upload" button and the same messages. The list keeps its upload. After an upload that added at least one word, the totals, book filter and table SHALL show the new data without a reload, keeping the chosen book and sort, going to page 1 and keeping the result message. An upload that added no word, or was refused or failed, SHALL leave the totals, filter and table as they were.
 
 #### Scenario: Trajectory page has the upload controls
 - **WHEN** a signed-in user opens the page of one of their trajectories
@@ -20,8 +20,12 @@ A trajectory's page SHALL have the list's upload: the "Kindle vocab.db" field, t
 - **THEN** the totals change to "4 books, 640 words, 733 lookups" without a page reload
 
 #### Scenario: Upload keeps book and sort and returns to page 1
-- **WHEN** a signed-in user has chosen a book, a sort and page 2, and an upload on the page adds words
+- **WHEN** a signed-in user has chosen a book, a sort and page 2, and an upload on the page adds at least one word
 - **THEN** the book filter and table show the new data with the same book and sort, on page 1, and the upload's result message is visible
+
+#### Scenario: Upload that adds no word leaves the table unchanged
+- **WHEN** a signed-in user on page 2 uploads, on a trajectory's page, a file whose upload adds no word, such as `app/fixtures/vocab.db` again into a trajectory that holds it
+- **THEN** the upload's result message is shown, and the totals, book filter, table and page are as they were before the upload
 
 #### Scenario: Refused upload leaves the table unchanged
 - **WHEN** an upload on a trajectory's page is refused by the browser or the API, or fails with no usable answer

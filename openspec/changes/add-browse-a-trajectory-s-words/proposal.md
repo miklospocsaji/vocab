@@ -11,14 +11,15 @@ An upload stores a trajectory's books, words and lookups, but the web app shows 
   - `GET /trajectories/{id}/words` returns one page of 25 words, filtered by book and sorted, with the total.
   - `GET /trajectories/{id}/words/{wordId}/lookups` returns a word's lookups, newest first.
   - Another user's trajectory or an unknown id gets 404 "Trajectory not found", as uploads do today.
+  - A page past the last page gets 400, as an invalid page or sort does. Page 1 is always valid, even with no matching words.
 - The database does the filtering, sorting, counting and paging. A new migration may add an index. No new table, dependency or AWS resource type is added.
-- In the web app, each trajectory name in the list links to a new page, `/trajectories/<id>`. The page has a link back, the name, the languages and the totals ("4 books, 640 words, 733 lookups"). It shows an empty message for a trajectory without words and "Trajectory not found" for another user's trajectory or an unknown id.
-- The page has a table of words. Each row shows the word (with its stem when that differs, ignoring case), the number of lookups, the date of the last lookup, and that lookup's book with "+n more" for other books. The table has 25 rows per page, with "Previous", "Next" and "Page p of n".
+- In the web app, each trajectory name in the list links to a new page, `/trajectories/<id>`. The page has a link "<<<" back to the list, the name, the languages and the totals ("4 books, 640 words, 733 lookups"). It shows an empty message for a trajectory without words and "Trajectory not found" for another user's trajectory or an unknown id.
+- The page has a table of words. Each row shows the word (with its stem when that differs, ignoring case), the number of lookups, the date of the last lookup (YYYY-MM-DD), and that lookup's book with "+n more" for other books. The table has 25 rows per page, with "Previous", "Next" and "Page p of n".
   - The book filter offers "All books" and each book, with word counts. With a book chosen, counts and dates cover that book only.
   - The sort offers "Last looked up" (the default), "Most lookups" and "A to Z". Ties always resolve the same way.
   - The book, sort and page are kept in the address, so a reload and the browser's Back button restore them.
-- Opening a row shows the word's sentences, newest first, each with its book and date. "No sentence stored" is shown for lookups without a sentence.
-- The page has the same upload as the list, reusing the existing upload component. An upload that added something refreshes the totals, the filter and the table without a reload. The chosen book and sort stay, and the table goes to page 1. The list keeps its upload, and the upload API does not change.
+- Opening a row shows the word's sentences, newest first, each with its book and its date and time (YYYY-MM-DD HH:MM:SS). "No sentence stored" is shown for lookups without a sentence.
+- The page has the same upload as the list, reusing the existing upload component. An upload that added at least one word refreshes the totals, the filter and the table without a reload. The chosen book and sort stay, and the table goes to page 1. The list keeps its upload, and the upload API does not change.
 - The page fits a phone (390 × 844, touch).
 - Out of scope: searching words; marking words as known or ignored; translations and examples; grouping word forms (for example "commodity" and "commodities" stay separate rows, as the Kindle stores them); editing or deleting words; styling.
 
@@ -35,8 +36,14 @@ Complexity is `large` because the change touches two capabilities (the `openspec
 
 Scoping notes:
 - The existing requirement "Web app uploads a vocab.db into a trajectory" is left as is, because the list keeps its upload. The page's upload is an ADDED requirement.
-- Final tie-breaks use the Kindle word id, and "A to Z" ignores case. The issue requires a stable order but does not name the tie-break.
+- Final tie-breaks use the Kindle word id, and "A to Z" ignores case. The owner accepted this sorting.
 - When a book is chosen, a row shows no "+n more", because the issue says counts and dates then cover that book only.
+- Owner decisions from the first revision:
+  - The three API routes are accepted as proposed.
+  - Dates are shown as YYYY-MM-DD, with HH:MM:SS added where needed. The table shows only the date. The sentences show date and time, because one word can be looked up several times a day.
+  - The API answers 400 for a page past the last page. Page 1 stays valid with no matching words, so an empty trajectory or an empty book filter still gets 200.
+  - The link back to the list reads "<<<".
+  - "An upload that added something" means one that added at least one word. An upload that added only lookups, or nothing, leaves the totals, filter and table as they were.
 
 ## Impact
 
