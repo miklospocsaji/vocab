@@ -6,8 +6,6 @@ import { uploadVocab } from "./api.ts";
 const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
 const wrap = { overflowWrap: "anywhere" } as const;
 
-const isNarrow = () => "matchMedia" in window && window.matchMedia("(max-width: 600px)").matches;
-
 export function uploadResultText(r: UploadResponse): string[] {
   if (r.booksAdded === 0 && r.wordsAdded === 0 && r.lookupsAdded === 0 && r.lookupsSkipped === 0) {
     return ["Nothing new in this file."];
@@ -25,7 +23,7 @@ export function Upload(props: { trajectoryId: string }) {
   const [isError, setIsError] = useState(false);
 
   async function send() {
-    if (file === undefined || isNarrow()) return;
+    if (file === undefined) return;
     if (file.size > UPLOAD_MAX_BYTES) {
       setIsError(true);
       setMessages([UPLOAD_MESSAGES.tooLarge]);
