@@ -71,18 +71,20 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           <span style={{ ...wrap, display: "block" }}>
             {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(t.name);
-              setEditing(true);
-            }}
-          >
-            Rename
-          </button>{" "}
-          <button type="button" onClick={() => void remove()}>
-            Delete
-          </button>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5em" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(t.name);
+                setEditing(true);
+              }}
+            >
+              Rename
+            </button>
+            <button type="button" onClick={() => void remove()}>
+              Delete
+            </button>
+          </div>
         </div>
       )}
       <Upload trajectoryId={t.id} />
