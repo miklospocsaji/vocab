@@ -9,10 +9,13 @@ import { fetchHealth, type HealthState } from "./api.ts";
 function Health() {
   const auth = useAuth();
   const [state, setState] = useState<HealthState>("checking");
+  const [commit, setCommit] = useState<string | undefined>(undefined);
   useEffect(() => {
     const controller = new AbortController();
-    void fetchHealth(controller.signal).then((database) => {
-      if (!controller.signal.aborted) setState(database);
+    void fetchHealth(controller.signal).then((health) => {
+      if (controller.signal.aborted) return;
+      setState(health.database);
+      setCommit(health.commit);
     });
     return () => {
       controller.abort();
@@ -27,6 +30,7 @@ function Health() {
       {auth.state === "signed-in" ? (
         <>
           {auth.email !== undefined && <p>{auth.email}</p>}
+          {commit !== undefined && <p>Version: {commit.slice(0, 7)}</p>}
           <button type="button" onClick={() => void auth.signOut()}>
             Sign out
           </button>

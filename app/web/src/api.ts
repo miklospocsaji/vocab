@@ -73,15 +73,18 @@ export type HealthState = "checking" | HealthResponse["database"];
  * Asks `GET /health` whether the API reaches its database. Anything but a valid
  * `HealthResponse` with `database: "ok"`, including a network error, is "unavailable".
  */
-export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse["database"]> {
+export async function fetchHealth(
+  signal?: AbortSignal,
+): Promise<{ database: HealthResponse["database"]; commit?: string }> {
   try {
     const response = await fetch(`${import.meta.env.VITE_API_URL}/health`, {
       headers: { accept: "application/json" },
       ...(signal === undefined ? {} : { signal }),
     });
     const body = HealthResponse.safeParse(await response.json());
-    return response.ok && body.success ? body.data.database : "unavailable";
+    if (!body.success) return { database: "unavailable" };
+    return { database: response.ok ? body.data.database : "unavailable", commit: body.data.commit };
   } catch {
-    return "unavailable";
+    return { database: "unavailable" };
   }
 }
