@@ -4,6 +4,8 @@ import {
   MeResponse,
   Trajectory,
   TrajectoryListResponse,
+  UPLOAD_MESSAGES,
+  UploadResponse,
   type CreateTrajectoryRequest,
 } from "@vocab/contracts";
 
@@ -52,6 +54,26 @@ export function renameTrajectory(token: string, id: string, name: string): Promi
 
 export function deleteTrajectory(token: string, id: string): Promise<ApiResult<null>> {
   return call(token, "DELETE", `/trajectories/${id}`, undefined, () => null);
+}
+
+export async function uploadVocab(token: string, trajectoryId: string, file: Blob): Promise<ApiResult<UploadResponse>> {
+  const failed = { ok: false, message: UPLOAD_MESSAGES.failed } as const;
+  try {
+    const response = await fetch(`${import.meta.env.VITE_API_URL}/trajectories/${trajectoryId}/uploads`, {
+      method: "POST",
+      headers: { accept: "application/json", authorization: `Bearer ${token}`, "content-type": "application/octet-stream" },
+      body: file,
+    });
+    const json: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      const parsed = ApiErrorResponse.safeParse(json);
+      return parsed.success ? { ok: false, message: parsed.data.message } : failed;
+    }
+    const parsed = UploadResponse.safeParse(json);
+    return parsed.success ? { ok: true, value: parsed.data } : failed;
+  } catch {
+    return failed;
+  }
 }
 
 /** `GET /me` with the access token as a bearer token; rejects on any failure. */

@@ -1,6 +1,7 @@
 import { LANGUAGE_CODES, LANGUAGE_NAMES, Language, type Trajectory } from "@vocab/contracts";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { useAuth } from "./AuthProvider.tsx";
+import { Upload } from "./Upload.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
 
 const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
@@ -84,6 +85,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           </button>
         </div>
       )}
+      <Upload trajectoryId={t.id} />
       {error !== undefined && <p role="alert" style={wrap}>{error}</p>}
     </li>
   );
