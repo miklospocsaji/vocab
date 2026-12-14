@@ -147,7 +147,7 @@ Each trajectory name in the list SHALL link to `/trajectories/<id>`. That page S
 - **THEN** no element is wider than the screen, every control can be tapped, and long book titles wrap
 
 ### Requirement: Web app shows the words in a paged table
-The page SHALL show one row per word, 25 per page: the word, followed by its stem in parentheses when they differ ignoring case; the number of lookups; the date of the last lookup as YYYY-MM-DD; and that lookup's book, followed by "+<n> more" when the word was looked up in n other books. "Previous", "Next" and "Page <p> of <total>" SHALL move between pages.
+The page SHALL show one row per word, 25 per page: the word, followed by its stem in parentheses when they differ ignoring case; the number of lookups; the date of the last lookup as YYYY-MM-DD in the browser's time zone; and that lookup's book, followed by "+<n> more" when the word was looked up in n other books. "Previous", "Next" and "Page <p> of <total>" SHALL move between pages.
 
 #### Scenario: Default table matches the fixture
 - **WHEN** a signed-in user opens the page of a trajectory holding `app/fixtures/vocab.db`
@@ -165,6 +165,10 @@ The page SHALL show one row per word, 25 per page: the word, followed by its ste
 - **WHEN** the table shows a word whose last lookup was on 3 March 2021
 - **THEN** the row shows the date "2021-03-03"
 
+#### Scenario: Last lookup date uses the browser's time zone
+- **WHEN** the browser's time zone is Europe/Budapest and the table shows a word whose last lookup was at 2021-03-02T23:30:00Z
+- **THEN** the row shows the date "2021-03-03"
+
 #### Scenario: Word from other books shows more
 - **WHEN** the table shows a word last looked up in "Book B" and also looked up in one other book
 - **THEN** the row shows "Book B" followed by "+1 more"
@@ -178,7 +182,11 @@ The page SHALL show one row per word, 25 per page: the word, followed by its ste
 - **THEN** "Previous" is disabled on page 1, and "Next" is disabled on the last page
 
 ### Requirement: Web app filters and sorts the table, kept in the address
-The page SHALL offer a book filter of "All books" and each book, each showing its number of words, and a sort of "Last looked up" (default), "Most lookups" and "A to Z". Changing either SHALL go to page 1. The book, sort and page SHALL be kept in the address, with ids encoded, so a reload and the browser's Back button restore them.
+The page SHALL offer a book filter of "All books" and each book, each showing its number of words, and a sort of "Last looked up" (default), "Most lookups" and "A to Z". Changing either SHALL go to page 1. The book, sort and page SHALL be kept in the address, with ids encoded, so a reload and the browser's Back button restore them. When the API answers 400 for the table, the page SHALL show the API's message instead of the table.
+
+#### Scenario: API refusal of the table shows its message
+- **WHEN** a signed-in user opens a trajectory's page with an address asking for a page past the last page or an unknown sort, and the API answers 400 with a message
+- **THEN** that message is shown as the API sent it, and no word table is shown
 
 #### Scenario: Filter choices show their word counts
 - **WHEN** a signed-in user opens the book filter of a trajectory holding `app/fixtures/vocab.db`
@@ -205,11 +213,15 @@ The page SHALL offer a book filter of "All books" and each book, each showing it
 - **THEN** page 1 is shown with the same book and sort
 
 ### Requirement: Web app shows a word's sentences
-Opening a row SHALL show every lookup of the word, newest first, each with its sentence, book title, and date and time as "YYYY-MM-DD HH:MM:SS", since one word can be looked up several times a day. With a book chosen, only that book's lookups SHALL be shown. A lookup without a sentence SHALL show "No sentence stored".
+Opening a row SHALL show every lookup of the word, newest first, each with its sentence, book title, and date and time as "YYYY-MM-DD HH:MM:SS" in the browser's time zone, since one word can be looked up several times a day. With a book chosen, only that book's lookups SHALL be shown. A lookup without a sentence SHALL show "No sentence stored".
 
 #### Scenario: Opening propulsion shows six sentences
 - **WHEN** a signed-in user opens the row "propulsion" in a trajectory holding `app/fixtures/vocab.db` with "All books" chosen
 - **THEN** six sentences are shown, newest first, each with its book and its date and time in the form "YYYY-MM-DD HH:MM:SS"
+
+#### Scenario: Sentence time uses the browser's time zone
+- **WHEN** the browser's time zone is Europe/Budapest and a signed-in user opens a word with a lookup at 2021-03-02T23:30:05Z
+- **THEN** that lookup shows "2021-03-03 00:30:05"
 
 #### Scenario: Sentences follow the chosen book
 - **WHEN** a book is chosen and a signed-in user opens a word that was also looked up in other books
