@@ -3,10 +3,12 @@ import {
   BROWSE_MESSAGES,
   TrajectoryDetailResponse,
   WORDS_PAGE_SIZE,
+  WordLookupsQuery,
+  WordLookupsResponse,
   WordPageResponse,
   WordsQuery,
 } from "@vocab/contracts";
-import { countWords, getTrajectoryDetail, listWords } from "../browse.ts";
+import { countWords, getTrajectoryDetail, listWordLookups, listWords } from "../browse.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
 import { getOwnTrajectory } from "../uploads.ts";
@@ -55,6 +57,23 @@ export async function handleBrowse(
       }
       const words = await listWords(db, trajectory.id, query);
       return json(200, WordPageResponse.parse({ words, total, page: query.page }));
+    }
+    if (request.routeKey === "GET /trajectories/{id}/words/{wordId}/lookups") {
+      const match = /\/words\/([^/]+)\/lookups$/.exec(request.rawPath);
+      if (match?.[1] === undefined) return error(404, BROWSE_MESSAGES.wordNotFound);
+      let wordId: string;
+      try {
+        wordId = decodeURIComponent(match[1]);
+      } catch {
+        return error(404, BROWSE_MESSAGES.wordNotFound);
+      }
+      const raw: Record<string, string> = {};
+      for (const [key, value] of new URLSearchParams(request.rawQueryString)) raw[key] = value;
+      const parsed = WordLookupsQuery.safeParse(raw);
+      if (!parsed.success) return error(400, parsed.error.issues[0]?.message ?? "Invalid query");
+      const lookups = await listWordLookups(db, trajectory.id, wordId, parsed.data.book ?? null);
+      if (lookups === undefined) return error(404, BROWSE_MESSAGES.wordNotFound);
+      return json(200, WordLookupsResponse.parse({ lookups }));
     }
     return error(404, BROWSE_MESSAGES.trajectoryNotFound);
   } catch (cause) {

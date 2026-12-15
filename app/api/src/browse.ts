@@ -3,6 +3,7 @@ import {
   type Trajectory,
   type TrajectoryDetailResponse,
   type WordEntry,
+  type WordLookup,
   type WordSort,
   type WordsQuery,
 } from "@vocab/contracts";
@@ -67,6 +68,39 @@ LIMIT ${String(WORDS_PAGE_SIZE)} OFFSET (:page::int - 1) * ${String(WORDS_PAGE_S
     lastLookedUpAt: r.last_at === null ? null : Number(r.last_at),
     lastBookTitle: r.last_book_title,
     otherBookCount: r.other_books,
+  }));
+}
+
+export async function listWordLookups(
+  db: Db,
+  trajectoryId: string,
+  wordId: string,
+  bookId: string | null,
+): Promise<WordLookup[] | undefined> {
+  const known = await db.query<{ kindle_id: string }>(
+    "SELECT kindle_id FROM app.trajectory_words WHERE trajectory_id = :t::uuid AND kindle_id = :w::text",
+    { t: trajectoryId, w: wordId },
+  );
+  if (known.length === 0) return undefined;
+  const rows = await db.query<{
+    id: string;
+    usage: string | null;
+    title: string | null;
+    at: number | string | null;
+  }>(
+    `SELECT l.kindle_id AS id, l.usage, b.title, l.looked_up_at AS at
+FROM app.trajectory_lookups l
+LEFT JOIN app.trajectory_books b ON b.trajectory_id = l.trajectory_id AND b.kindle_id = l.book_kindle_id
+WHERE l.trajectory_id = :t::uuid AND l.word_kindle_id = :w::text
+  AND (:book::text IS NULL OR l.book_kindle_id = :book::text)
+ORDER BY l.looked_up_at DESC NULLS LAST, l.kindle_id DESC`,
+    { t: trajectoryId, w: wordId, book: bookId },
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    sentence: r.usage,
+    bookTitle: r.title,
+    lookedUpAt: r.at === null ? null : Number(r.at),
   }));
 }
 
