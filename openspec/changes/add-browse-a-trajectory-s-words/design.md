@@ -2,7 +2,7 @@
 
 ## Overview
 
-Three read-only routes, served by one new Lambda, answer the trajectory page. Each route finds the caller's own trajectory by `sub`, as uploads do, and then runs hand-written SQL that filters, groups, sorts, counts and pages in Postgres. No route returns more than 25 words, one trajectory's book list, or one word's lookups, so every result stays far below the Data API's 1 MB limit (ADR 0007). One new migration adds two indexes on `app.trajectory_lookups`. The web app gets a route `/trajectories/:id`. That page keeps book, sort and page in the query string and reuses `Upload` with a new optional callback, so it can refresh after an upload that added something.
+Three read-only routes, served by one new Lambda, answer the trajectory page. Each route finds the caller's own trajectory by `sub`, as uploads do, and then runs hand-written SQL that filters, groups, sorts, counts and pages in Postgres. No route returns more than 25 words, one trajectory's book list, or one word's lookups, so every result stays far below the Data API's 1 MB limit (ADR 0007). One new migration adds two indexes on `app.trajectory_lookups` and a generated `sort_word` column on `app.trajectory_words`, which "A to Z" sorts by. The web app gets a route `/trajectories/:id`. That page keeps book, sort and page in the query string and reuses `Upload` with a new optional callback, so it can refresh after an upload that added something.
 
 ## Components
 
@@ -10,9 +10,17 @@ Three read-only routes, served by one new Lambda, answer the trajectory page. Ea
 Holds the shapes listed under Contracts. Times are epoch milliseconds, as stored, so the browser can format them in its own time zone. Text the Kindle may store as NULL is `null`.
 
 ### `app/api`
-- **Migration `0007-index-trajectory-lookups.ts`** (appended to `migrations/index.ts`; earlier files unchanged):
+- **Migration `0007-index-trajectory-words-and-lookups.ts`** (appended to `migrations/index.ts`; earlier files unchanged):
   - `CREATE INDEX trajectory_lookups_word_idx ON app.trajectory_lookups (trajectory_id, word_kindle_id, looked_up_at DESC)`, for one word's lookups and for picking the last lookup per word
   - `CREATE INDEX trajectory_lookups_book_idx ON app.trajectory_lookups (trajectory_id, book_kindle_id)`, for the book filter and the per-book word counts
+  - `ALTER TABLE app.trajectory_words ADD COLUMN sort_word text GENERATED ALWAYS AS (<expr>) STORED`, the key for "A to Z" (owner's request in revision 1). `<expr>` is built only from immutable built-ins, so it is the same in PGlite and Aurora:
+    1. `coalesce(word, '')`
+    2. `replace` for the letters that expand to two: `ß`/`ẞ` → `ss`, `æ`/`Æ` → `ae`, `œ`/`Œ` → `oe`
+    3. one `translate` that maps the accented Latin letters of the eight supported languages, upper and lower case, to their base ASCII letter (for example `áàâãäåā` → `a`, `ç` → `c`, `éèêëē` → `e`, `íìîïī` → `i`, `ñ` → `n`, `óòôõöőøō` → `o`, `úùûüűū` → `u`, `ýÿ` → `y`, and their capitals)
+    4. `lower(...)`, which after step 3 only has ASCII letters left to fold, so the result does not depend on the database's locale
+    5. `regexp_replace(..., '[^a-z0-9]', '', 'g')`, which drops punctuation, spaces, apostrophes, hyphens and anything not mapped in step 3
+    6. `NULLIF(..., '')`, so a word with nothing left (or no word) has a NULL key
+    Adding the column fills it for rows already stored, and every later insert computes it, so `src/uploads.ts` is unchanged (its inserts name their columns). No index on `sort_word` is needed: the sort runs over one trajectory's grouped words, as the other sorts do.
 - **`src/browse.ts`** (queries, all with `:name` parameters, scoped by `trajectory_id`):
   - `getTrajectoryDetail(db, trajectory): Promise<TrajectoryDetailResponse>`. Runs one statement for the counts: `count(DISTINCT book_kindle_id)`, `count(DISTINCT word_kindle_id)` and `count(*)` over the lookups. It runs one more for the books, from `trajectory_books` left-joined to `count(DISTINCT word_kindle_id)` per `book_kindle_id`, ordered by `title, kindle_id`. Totals count stored rows. An upload stores no book or word without a lookup, so the lookup-based counts equal the table counts.
   - `countWords(db, trajectoryId, bookId | null): Promise<number>` runs `count(DISTINCT word_kindle_id)` over the lookups, filtered by `(:book::text IS NULL OR book_kindle_id = :book)`.
@@ -22,10 +30,10 @@ Holds the shapes listed under Contracts. Times are epoch milliseconds, as stored
     - `last` picks one lookup per word with `DISTINCT ON (word_kindle_id) … ORDER BY word_kindle_id, looked_up_at DESC NULLS LAST, kindle_id DESC`.
     - The query joins `trajectory_words` and `trajectory_books` for the word, the stem and the title.
     - It ends with `ORDER BY <fixed clause> LIMIT 25 OFFSET (:page - 1) * 25`.
-    - The ORDER BY clause comes from a constant map keyed by `WordSort`, never from input:
-      - `last`: `last_at DESC NULLS LAST, kindle_id`
-      - `lookups`: `lookups DESC, last_at DESC NULLS LAST, kindle_id`
-      - `az`: `lower(word) NULLS LAST, kindle_id`
+    - The ORDER BY clause comes from a constant map keyed by `WordSort`, never from input. Every text comparison uses `COLLATE "C"` (byte order), so the order is identical in PGlite and Aurora:
+      - `last`: `last_at DESC NULLS LAST, kindle_id COLLATE "C"`
+      - `lookups`: `lookups DESC, last_at DESC NULLS LAST, kindle_id COLLATE "C"`
+      - `az`: `sort_word COLLATE "C" NULLS LAST, word COLLATE "C", kindle_id COLLATE "C"`. The `word` step orders words with the same key (such as "Rocky" and "rocky", or "résumé" and "resume") the same way every time, before the Kindle-id tie-break.
   - `listWordLookups(db, trajectoryId, wordId, bookId | null): Promise<WordLookup[] | undefined>` returns `undefined` when `trajectory_words` has no such `(trajectory_id, kindle_id)`. Otherwise it returns that word's lookups, joined to their books' titles, filtered by book when one is given, ordered `looked_up_at DESC NULLS LAST, kindle_id DESC`. A known word with no lookups in the chosen book gives 200 with an empty list.
   - Counts are cast `::int`, and `looked_up_at` is returned as a number (epoch ms is well inside the safe integer range).
 - **`src/handlers/browse.ts`** has `handleBrowse(db, caller: { sub }, request: { routeKey, rawPath, rawQueryString, id? })` and a `handler`. It reuses `findOwnTrajectory` from `src/uploads.ts`. A non-UUID or unknown id, or another user's id, gives 404 `BROWSE_MESSAGES.trajectoryNotFound`. It dispatches on the route key:
@@ -78,7 +86,7 @@ No new resource type.
 
 ### Tests
 - **Contracts:** fixture responses validate against their schemas.
-- **API:** PGlite with the real migrations and the committed fixtures, through `handleUpload` and then `handleBrowse`. Test-created SQLite files cover the 2,500-word case, the two-book word and `de:Bär`.
+- **API:** PGlite with the real migrations and the committed fixtures, through `handleUpload` and then `handleBrowse`. Test-created SQLite files cover the 2,500-word case, the two-book word and `de:Bär`. A migration test checks that `sort_word` is filled for rows stored before the migration and computed on insert (for example `Éclair` → `eclair`, `'tis` → `tis`, `Straße` → `strasse`), and that earlier migration files are unchanged.
 - **Infra:** the synth test checks the three routes and their authorizer.
 - **Web:** component tests with a mocked `fetch`, as the existing ones do, and the 390 × 844 layout check, as for the list.
 
@@ -102,16 +110,22 @@ None. The choices follow existing ADRs: hand-written SQL behind `Db` and an appe
 - **A separate Lambda for the browse routes:**
   - (a) extend the trajectories Lambda. It calls Cognito userInfo on every request through `ensureUserId`, which would add latency and an external dependency to read-only page loads.
   - (b) use a separate read-only Lambda that resolves the trajectory by `sub`, like uploads (chosen). An unknown user simply gets 404.
+- **"A to Z" key (owner's request in revision 1):** the owner asked for a `sort_word` with special characters removed or replaced, and whether `utf8mb4_0900_ai_ci` can be used. That collation is MySQL's and does not exist in Postgres. Options:
+  - (a) an ICU collation such as `und-u-ks-level1` (accent- and case-insensitive, the closest Postgres match to `utf8mb4_0900_ai_ci`). Aurora PostgreSQL has ICU, but PGlite, which the tests run on, is built without it, so tests and deploy would sort differently or the migration would fail in tests.
+  - (b) the `unaccent` extension in a generated column. `unaccent()` is not immutable, so it cannot be used in a generated column without a wrapper, and it adds an extension that PGlite may not ship.
+  - (c) a `sort_word` filled by the upload code in TypeScript. Rows stored before the migration would need a backfill that SQL cannot reproduce exactly, and the upload code would change.
+  - (d) a stored generated column built from `replace`, `translate`, `lower` and `regexp_replace`, sorted with `COLLATE "C"` (chosen). It gives the accent-, case- and punctuation-insensitive order the owner asked for, for the letters of the eight supported languages, is identical in PGlite and Aurora, fills existing rows by itself, and needs no extension, dependency or change to uploads.
 
 ## Risks
 
 - **Result size:** every query is bounded: 25 words, one trajectory's books, or one word's lookups. Aggregation happens in SQL, so a 2,500-word trajectory never crosses the 1 MB limit.
 - **Speed on large trajectories:** the grouping scans one trajectory's lookups, a few thousand rows per request, served by the new indexes. That is acceptable at this scale and covered by the 2,500-word test.
 - **Encoded word ids:** API Gateway's decoding of `pathParameters` is not relied on. The handler decodes the raw path segment exactly once, so `de:Bär`, `%` and `/` inside an id survive. The `de:Bär` test drives `handleBrowse` with an encoded `rawPath`, and the test environment should be checked once after deploy.
-- **Collation:** "A to Z" uses `lower(word)` with the database's default collation. PGlite (tests) and Aurora (deploy) may order non-ASCII or punctuated words differently. Within one database the order is still total and stable, because of the Kindle-id tie-break. The fixture's first rows are plain ASCII. See Open questions.
+- **Collation:** "A to Z" sorts by `sort_word` with `COLLATE "C"`, so PGlite (tests) and Aurora (deploy) give the same order. Letters outside the `translate` map (for example Greek or Cyrillic) are dropped from the key, and a word left with no key sorts last; the full `word` and Kindle-id tie-breaks keep that order total and stable. A word that is only digits after stripping sorts before "a". The fixture test for "abhors", "accrue", "adhesive" proves the first rows hold with the new key.
+- **Scope of the migration:** the issue allows "an index" in a new migration; the `sort_word` column goes slightly further, at the owner's request. It is a generated column on an existing table, not a new table, and it changes no stored value.
 - **Stale refresh races:** the page ignores answers to requests that an address change or refresh has replaced, using an abort signal or a request counter, so an older answer never overwrites newer data.
 - **Totals vs tables:** totals count from lookups. Uploads never store a book or word without a lookup, so the totals match the table counts in the spec's scenarios.
 
 ## Open questions
 
-- **"A to Z" for accented letters:** should it follow the database's default collation (current design, natural in Aurora's locale, but possibly different in PGlite tests), or a fixed byte order such as `COLLATE "C"` (identical everywhere, but "é" sorts after "z")? The fixture's results are the same either way.
+None.
