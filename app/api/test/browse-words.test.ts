@@ -79,6 +79,8 @@ interface Spec {
 function file(spec: Spec): Uint8Array {
   return sqliteFile((d) => {
     for (const s of SCHEMA) d.exec(s);
+    // One transaction: thousands of autocommitted inserts take tens of seconds on a slow disk.
+    d.exec("BEGIN");
     for (const [id, title] of spec.books) {
       d.prepare("INSERT INTO BOOK_INFO VALUES (?, ?, 'A', 'en')").run(id, title);
     }
@@ -86,6 +88,7 @@ function file(spec: Spec): Uint8Array {
     for (const [id, w, b, ts] of spec.lookups) {
       d.prepare("INSERT INTO LOOKUPS VALUES (?, ?, ?, 'a sentence', ?)").run(id, `en:${w}`, b, ts);
     }
+    d.exec("COMMIT");
   });
 }
 
