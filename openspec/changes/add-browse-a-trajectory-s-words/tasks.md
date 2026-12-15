@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Trajectory detail API route
+- [x] 1.1 Trajectory detail API route
 - [ ] 1.2 Words page API with migration, sorting and book filter
 - [ ] 1.3 Word lookups API route
 - [ ] 1.4 Browse routes in the app stack
