@@ -1,6 +1,12 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
-import { BROWSE_MESSAGES, TrajectoryDetailResponse } from "@vocab/contracts";
-import { getTrajectoryDetail } from "../browse.ts";
+import {
+  BROWSE_MESSAGES,
+  TrajectoryDetailResponse,
+  WORDS_PAGE_SIZE,
+  WordPageResponse,
+  WordsQuery,
+} from "@vocab/contracts";
+import { countWords, getTrajectoryDetail, listWords } from "../browse.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
 import { getOwnTrajectory } from "../uploads.ts";
@@ -36,6 +42,19 @@ export async function handleBrowse(
     if (trajectory === undefined) return error(404, BROWSE_MESSAGES.trajectoryNotFound);
     if (request.routeKey === "GET /trajectories/{id}") {
       return json(200, TrajectoryDetailResponse.parse(await getTrajectoryDetail(db, trajectory)));
+    }
+    if (request.routeKey === "GET /trajectories/{id}/words") {
+      const raw: Record<string, string> = {};
+      for (const [key, value] of new URLSearchParams(request.rawQueryString)) raw[key] = value;
+      const parsed = WordsQuery.safeParse(raw);
+      if (!parsed.success) return error(400, parsed.error.issues[0]?.message ?? "Invalid query");
+      const query = parsed.data;
+      const total = await countWords(db, trajectory.id, query.book ?? null);
+      if (query.page > Math.max(1, Math.ceil(total / WORDS_PAGE_SIZE))) {
+        return error(400, BROWSE_MESSAGES.pagePastEnd);
+      }
+      const words = await listWords(db, trajectory.id, query);
+      return json(200, WordPageResponse.parse({ words, total, page: query.page }));
     }
     return error(404, BROWSE_MESSAGES.trajectoryNotFound);
   } catch (cause) {
