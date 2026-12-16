@@ -24,6 +24,6 @@
 - [x] 1.8 Word sentences and phone layout
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
   - tests: app/web/test/TrajectorySentences.test.tsx
-- [ ] 1.9 Upload refreshes the page
+- [x] 1.9 Upload refreshes the page
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/Upload.tsx
   - tests: app/web/test/TrajectoryUpload.test.tsx
