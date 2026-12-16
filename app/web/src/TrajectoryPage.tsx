@@ -3,13 +3,14 @@ import {
   LANGUAGE_NAMES,
   WORDS_PAGE_SIZE,
   type TrajectoryDetailResponse,
+  type WordLookup,
   type WordPageResponse,
 } from "@vocab/contracts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { Upload } from "./Upload.tsx";
-import { getTrajectory, listWords } from "./api.ts";
+import { getTrajectory, listWordLookups, listWords } from "./api.ts";
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
@@ -17,6 +18,13 @@ function formatDate(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+function formatDateTime(ms: number): string {
+  const d = new Date(ms);
+  return `${formatDate(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+type Opened = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; lookups: WordLookup[] };
 
 type Words = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; page: WordPageResponse };
 
@@ -35,6 +43,7 @@ export function TrajectoryPage(): ReactNode {
   const sort = params.get("sort") ?? DEFAULT_WORD_SORT;
   const pageParam = params.get("page") ?? "1";
   const [words, setWords] = useState<Words>({ kind: "loading" });
+  const [opened, setOpened] = useState<Record<string, Opened>>({});
   const hasWords = state.kind === "ok" && state.detail.wordCount > 0;
 
   useEffect(() => {
@@ -45,6 +54,7 @@ export function TrajectoryPage(): ReactNode {
       if (token === null) return;
       const result = await listWords(token, trajectoryId, { book, sort, page: Number(pageParam) });
       if (flag.cancelled) return;
+      setOpened({});
       setWords(result.ok ? { kind: "ok", page: result.value } : { kind: "error", message: result.message });
     })();
     return () => {
@@ -52,6 +62,27 @@ export function TrajectoryPage(): ReactNode {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trajectoryId, hasWords, book, sort, pageParam]);
+
+  const toggle = (wordId: string): void => {
+    if (opened[wordId] !== undefined) {
+      setOpened((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== wordId)));
+      return;
+    }
+    setOpened((o) => ({ ...o, [wordId]: { kind: "loading" } }));
+    void (async () => {
+      const token = await auth.getAccessToken();
+      if (token === null) return;
+      const result = await listWordLookups(token, trajectoryId, wordId, book);
+      setOpened((o) =>
+        o[wordId] === undefined
+          ? o
+          : {
+              ...o,
+              [wordId]: result.ok ? { kind: "ok", lookups: result.value.lookups } : { kind: "error", message: result.message },
+            },
+      );
+    })();
+  };
 
   const setChoice = (key: "book" | "sort", value: string): void => {
     const next = new URLSearchParams(params);
@@ -126,7 +157,7 @@ export function TrajectoryPage(): ReactNode {
               >
                 <option value="">{`All books (${String(detail.wordCount)} words)`}</option>
                 {detail.books.map((b) => (
-                  <option key={b.id} value={b.id}>{`${b.title ?? ""} (${String(b.wordCount)} words)`}</option>
+                  <option key={b.id} value={b.id} style={wrap}>{`${b.title ?? ""} (${String(b.wordCount)} words)`}</option>
                 ))}
               </select>{" "}
               <select
@@ -156,20 +187,55 @@ export function TrajectoryPage(): ReactNode {
                   </tr>
                 </thead>
                 <tbody>
-                  {words.page.words.map((w) => (
-                    <tr key={w.id}>
-                      <td style={wrap}>
-                        {w.stem !== null && w.stem.toLowerCase() !== (w.word ?? "").toLowerCase()
-                          ? `${w.word ?? ""} (${w.stem})`
-                          : (w.word ?? "")}
-                      </td>
-                      <td>{w.lookupCount}</td>
-                      <td>{w.lastLookedUpAt === null ? "" : formatDate(w.lastLookedUpAt)}</td>
-                      <td style={wrap}>
-                        {`${w.lastBookTitle ?? ""}${w.otherBookCount > 0 ? ` +${String(w.otherBookCount)} more` : ""}`}
-                      </td>
-                    </tr>
-                  ))}
+                  {words.page.words.map((w) => {
+                    const label =
+                      w.stem !== null && w.stem.toLowerCase() !== (w.word ?? "").toLowerCase()
+                        ? `${w.word ?? ""} (${w.stem})`
+                        : (w.word ?? "");
+                    const open = opened[w.id];
+                    return [
+                      <tr key={w.id}>
+                        <td style={wrap}>
+                          <button
+                            type="button"
+                            aria-expanded={open !== undefined}
+                            style={{ minHeight: 44, maxWidth: "100%", overflowWrap: "anywhere" }}
+                            onClick={() => {
+                              toggle(w.id);
+                            }}
+                          >
+                            {label}
+                          </button>
+                        </td>
+                        <td>{w.lookupCount}</td>
+                        <td>{w.lastLookedUpAt === null ? "" : formatDate(w.lastLookedUpAt)}</td>
+                        <td style={wrap}>
+                          {`${w.lastBookTitle ?? ""}${w.otherBookCount > 0 ? ` +${String(w.otherBookCount)} more` : ""}`}
+                        </td>
+                      </tr>,
+                      open !== undefined && (
+                        <tr key={`${w.id}/lookups`}>
+                          <td colSpan={4}>
+                            {open.kind === "loading" && <p>Loading…</p>}
+                            {open.kind === "error" && <p role="alert">{open.message}</p>}
+                            {open.kind === "ok" && (
+                              <ul style={{ paddingLeft: 16, margin: 0 }}>
+                                {open.lookups.map((l) => (
+                                  <li key={l.id} style={{ marginBottom: 8 }}>
+                                    <div style={wrap}>{l.sentence ?? "No sentence stored"}</div>
+                                    <div>
+                                      <span style={wrap}>{l.bookTitle ?? ""}</span>{" "}
+                                      <span>{l.lookedUpAt === null ? "" : formatDateTime(l.lookedUpAt)}</span>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
+                        </tr>
+                      ),
+                    ];
+                  })}
                 </tbody>
               </table>
               {(() => {

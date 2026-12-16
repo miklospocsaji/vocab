@@ -57,7 +57,7 @@ export function Upload(props: { trajectoryId: string; onUploaded?: (result: Uplo
           }}
         />
       </label>{" "}
-      <button type="button" style={control} disabled={file === undefined || uploading} onClick={() => void send()}>
+      <button type="button" style={{ ...control, minHeight: 44 }}disabled={file === undefined || uploading} onClick={() => void send()}>
         Upload
       </button>
       {uploading && <p style={wrap}>Uploading…</p>}
