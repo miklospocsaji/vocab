@@ -3,6 +3,7 @@ import {
   LANGUAGE_NAMES,
   WORDS_PAGE_SIZE,
   type TrajectoryDetailResponse,
+  type UploadResponse,
   type WordLookup,
   type WordPageResponse,
 } from "@vocab/contracts";
@@ -42,6 +43,7 @@ export function TrajectoryPage(): ReactNode {
   const book = params.get("book") ?? undefined;
   const sort = params.get("sort") ?? DEFAULT_WORD_SORT;
   const pageParam = params.get("page") ?? "1";
+  const [refresh, setRefresh] = useState(0);
   const [words, setWords] = useState<Words>({ kind: "loading" });
   const [opened, setOpened] = useState<Record<string, Opened>>({});
   const hasWords = state.kind === "ok" && state.detail.wordCount > 0;
@@ -61,7 +63,7 @@ export function TrajectoryPage(): ReactNode {
       flag.cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trajectoryId, hasWords, book, sort, pageParam]);
+  }, [trajectoryId, hasWords, book, sort, pageParam, refresh]);
 
   const toggle = (wordId: string): void => {
     if (opened[wordId] !== undefined) {
@@ -92,6 +94,14 @@ export function TrajectoryPage(): ReactNode {
     setParams(next);
   };
 
+  const onUploaded = (r: UploadResponse): void => {
+    if (r.wordsAdded + r.lookupsAdded <= 0) return;
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    setParams(next);
+    setRefresh((n) => n + 1);
+  };
+
   const goToPage = (p: number): void => {
     const next = new URLSearchParams(params);
     if (p <= 1) next.delete("page");
@@ -119,7 +129,7 @@ export function TrajectoryPage(): ReactNode {
       flag.cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trajectoryId]);
+  }, [trajectoryId, refresh]);
 
   if (notFound) {
     return (
@@ -143,7 +153,7 @@ export function TrajectoryPage(): ReactNode {
             {LANGUAGE_NAMES[detail.trajectory.foreignLanguage]} → {LANGUAGE_NAMES[detail.trajectory.ownLanguage]}
           </p>
           <p>{`${String(detail.bookCount)} books, ${String(detail.wordCount)} words, ${String(detail.lookupCount)} lookups`}</p>
-          <Upload trajectoryId={trajectoryId} />
+          <Upload trajectoryId={trajectoryId} onUploaded={onUploaded} />
           {detail.wordCount === 0 && <p>No words yet. Upload a Kindle vocab.db first.</p>}
           {detail.wordCount > 0 && (
             <p>
