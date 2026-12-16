@@ -9,6 +9,8 @@ Three read-only routes, served by one new Lambda, answer the trajectory page. Ea
 ### `app/contracts` (`src/browse.ts`, exported from `src/index.ts`)
 Holds the shapes listed under Contracts. Times are epoch milliseconds, as stored, so the browser can format them in its own time zone. Text the Kindle may store as NULL is `null`.
 
+These files are written by this design and are complete for every task. The build (implementer and test author) uses them as they are and does not edit anything under `app/contracts/`: that path is outside the build roles' write paths. The page's upload refresh (tasks 1.5 and 1.9) needs only the existing `UploadResponse`, so it needs no new contract either. If the build finds a shape missing or wrong, that is a design flaw to send back, not something to patch in the build.
+
 ### `app/api`
 - **Migration `0007-index-trajectory-words-and-lookups.ts`** (appended to `migrations/index.ts`; earlier files unchanged):
   - `CREATE INDEX trajectory_lookups_word_idx ON app.trajectory_lookups (trajectory_id, word_kindle_id, looked_up_at DESC)`, for one word's lookups and for picking the last lookup per word
@@ -88,7 +90,7 @@ No new resource type.
 - **Contracts:** fixture responses validate against their schemas.
 - **API:** PGlite with the real migrations and the committed fixtures, through `handleUpload` and then `handleBrowse`. Test-created SQLite files cover the 2,500-word case, the two-book word and `de:Bär`. A migration test checks that `sort_word` is filled for rows stored before the migration and computed on insert (for example `Éclair` → `eclair`, `'tis` → `tis`, `Straße` → `strasse`), and that earlier migration files are unchanged.
 - **Infra:** the synth test checks the three routes and their authorizer.
-- **Web:** component tests with a mocked `fetch`, as the existing ones do, and the 390 × 844 layout check, as for the list.
+- **Web:** component tests with a mocked `fetch`, as the existing ones do, and the 390 × 844 layout check, as for the list. No production file outside the components named above changes for the tests. In particular `src/config.ts` keeps its single `fetchFn("/config.json", …)` call with no fallback: a test whose `fetch` cannot take a relative URL stubs `fetch` (or passes a `fetchFn` to `loadConfig`) so it answers `/config.json`, instead of the app gaining a workaround.
 
 ## Contracts
 
@@ -99,6 +101,8 @@ No new resource type.
   - `WordEntry` and `WordPageResponse`
   - `WordLookup` and `WordLookupsResponse`
 - `app/contracts/src/index.ts`: exports the above. Existing exports are unchanged, and nothing breaks. `UploadResponse` and the upload API are unchanged.
+
+Both files are part of this design's commit, not the build's. The build only imports them.
 
 ## Decisions that need an ADR
 
@@ -124,6 +128,7 @@ None. The choices follow existing ADRs: hand-written SQL behind `Db` and an appe
 - **Collation:** "A to Z" sorts by `sort_word` with `COLLATE "C"`, so PGlite (tests) and Aurora (deploy) give the same order. Letters outside the `translate` map (for example Greek or Cyrillic) are dropped from the key, and a word left with no key sorts last; the full `word` and Kindle-id tie-breaks keep that order total and stable. A word that is only digits after stripping sorts before "a". The fixture test for "abhors", "accrue", "adhesive" proves the first rows hold with the new key.
 - **Scope of the migration:** the issue allows "an index" in a new migration; the `sort_word` column goes slightly further, at the owner's request. It is a generated column on an existing table, not a new table, and it changes no stored value.
 - **Stale refresh races:** the page ignores answers to requests that an address change or refresh has replaced, using an abort signal or a request counter, so an older answer never overwrites newer data.
+- **Contract edits in the build:** an earlier build wrote `app/contracts/src/browse.ts` itself, outside its write paths. The contracts are now written by the design, and the build is told not to touch `app/contracts/`.
 - **Totals vs tables:** totals count from lookups. Uploads never store a book or word without a lookup, so the totals match the table counts in the spec's scenarios.
 
 ## Open questions

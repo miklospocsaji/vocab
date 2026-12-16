@@ -5,6 +5,8 @@ import { Trajectory } from "./trajectories.ts";
 // its totals, one page of its words, and one word's lookups. Text the Kindle may store as NULL
 // (titles, words, stems, sentences) is `null` here too; times are epoch milliseconds as stored,
 // formatted by the web app in the browser's time zone.
+// This file is written by the design of that change; the build uses it as it is and does not
+// edit it. A needed change to these shapes goes back to the design.
 
 /** Words per page of `GET /trajectories/{id}/words`. */
 export const WORDS_PAGE_SIZE = 25;

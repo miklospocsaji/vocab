@@ -23,6 +23,7 @@ export {
 } from "./trajectories.ts";
 export { UPLOAD_MAX_BYTES, UPLOAD_MESSAGES, UploadResponse } from "./uploads.ts";
 export type { SelectVocabForLanguage, VocabSelection } from "./uploads.ts";
+// Browsing a trajectory's words (change add-browse-a-trajectory-s-words).
 export {
   BROWSE_MESSAGES,
   DEFAULT_WORD_SORT,
