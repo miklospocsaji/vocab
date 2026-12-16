@@ -18,12 +18,12 @@
 - [x] 1.6 Word table and paging
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
   - tests: app/web/test/TrajectoryTable.test.tsx
-- [x] 1.7 Filter, sort and address state
+- [ ] 1.7 Filter, sort and address state
   - files: app/web/src/TrajectoryPage.tsx
   - tests: app/web/test/TrajectoryFilters.test.tsx
 - [x] 1.8 Word sentences and phone layout
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
   - tests: app/web/test/TrajectorySentences.test.tsx
-- [x] 1.9 Upload refreshes the page
+- [ ] 1.9 Upload refreshes the page
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/Upload.tsx
   - tests: app/web/test/TrajectoryUpload.test.tsx
