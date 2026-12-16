@@ -69,7 +69,7 @@ const json = (body: unknown, status: number) =>
 function routedFetch(opts: { detail: () => Promise<Response>; upload?: () => Promise<Response> }) {
   const fetch = vi.fn<typeof globalThis.fetch>((input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const path = new URL(url).pathname;
+    const path = new URL(url, "http://localhost").pathname;
     if (path.endsWith("/config.json")) return json(CONFIG, 200);
     if (path.endsWith("/me")) return json({ userId: "u", email: "a@b.co" }, 200);
     if (path.endsWith("/uploads") && init?.method === "POST") {
@@ -120,8 +120,7 @@ describe("Trajectory page shell", () => {
     renderAt(page);
     expect(await screen.findByText("4 books, 640 words, 733 lookups")).toBeInTheDocument();
     expect(screen.getByText(T1.name)).toBeInTheDocument();
-    expect(screen.getByText(/English/)).toBeInTheDocument();
-    expect(screen.getByText(/Hungarian/)).toBeInTheDocument();
+    expect(screen.getByText("English → Hungarian")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "<<<" })).toHaveAttribute("href", "/");
   });
 

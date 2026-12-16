@@ -76,7 +76,7 @@ const json = (body: unknown, status: number) =>
 
 function routedFetch(lookups: (url: URL) => unknown) {
   const fetch = vi.fn<typeof globalThis.fetch>((input) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost");
     const path = url.pathname;
     if (path.endsWith("/config.json")) return json(CONFIG, 200);
     if (path.endsWith("/me")) return json({ userId: "u", email: "a@b.co" }, 200);
@@ -147,7 +147,7 @@ describe("Trajectory sentences", () => {
     await userEvent.click(await screen.findByRole("button", { name: "propulsion" }));
     await screen.findByText(/Sentence number 6 of propulsion/);
     const call = fetch.mock.calls
-      .map(([input]) => new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url))
+      .map(([input]) => new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost"))
       .find((u) => u.pathname.endsWith("/lookups"));
     expect(call?.pathname).toBe(`/trajectories/${T1.id}/words/en%3Apropulsion/lookups`);
     expect(call?.searchParams.get("book")).toBe("b1");

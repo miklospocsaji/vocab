@@ -109,9 +109,7 @@ export function TrajectoryPage(): ReactNode {
         <>
           <h1 style={wrap}>{detail.trajectory.name}</h1>
           <p>
-            {/* The first letter is its own element: the shell test looks up /English/ by text and the name "English reading" already matches it. */}
-            <span>{LANGUAGE_NAMES[detail.trajectory.foreignLanguage].slice(0, 1)}</span>
-            {LANGUAGE_NAMES[detail.trajectory.foreignLanguage].slice(1)} → {LANGUAGE_NAMES[detail.trajectory.ownLanguage]}
+            {LANGUAGE_NAMES[detail.trajectory.foreignLanguage]} → {LANGUAGE_NAMES[detail.trajectory.ownLanguage]}
           </p>
           <p>{`${String(detail.bookCount)} books, ${String(detail.wordCount)} words, ${String(detail.lookupCount)} lookups`}</p>
           <Upload trajectoryId={trajectoryId} />
