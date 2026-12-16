@@ -53,6 +53,14 @@ export function TrajectoryPage(): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trajectoryId, hasWords, book, sort, pageParam]);
 
+  const setChoice = (key: "book" | "sort", value: string): void => {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    if (value === "" || (key === "sort" && value === DEFAULT_WORD_SORT)) next.delete(key);
+    else next.set(key, value);
+    setParams(next);
+  };
+
   const goToPage = (p: number): void => {
     const next = new URLSearchParams(params);
     if (p <= 1) next.delete("page");
@@ -108,7 +116,36 @@ export function TrajectoryPage(): ReactNode {
           <p>{`${String(detail.bookCount)} books, ${String(detail.wordCount)} words, ${String(detail.lookupCount)} lookups`}</p>
           <Upload trajectoryId={trajectoryId} />
           {detail.wordCount === 0 && <p>No words yet. Upload a Kindle vocab.db first.</p>}
-          {detail.wordCount > 0 && words.kind === "error" && <p role="alert">{words.message}</p>}
+          {detail.wordCount > 0 && (
+            <p>
+              <select
+                aria-label="Book"
+                style={{ minHeight: 44, maxWidth: "100%" }}
+                value={book ?? ""}
+                onChange={(e) => {
+                  setChoice("book", e.target.value);
+                }}
+              >
+                <option value="">{`All books (${String(detail.wordCount)} words)`}</option>
+                {detail.books.map((b) => (
+                  <option key={b.id} value={b.id}>{`${b.title ?? ""} (${String(b.wordCount)} words)`}</option>
+                ))}
+              </select>{" "}
+              <select
+                aria-label="Sort"
+                style={{ minHeight: 44, maxWidth: "100%" }}
+                value={sort}
+                onChange={(e) => {
+                  setChoice("sort", e.target.value);
+                }}
+              >
+                <option value="last">Last looked up</option>
+                <option value="lookups">Most lookups</option>
+                <option value="az">A to Z</option>
+              </select>
+            </p>
+          )}
+          {detail.wordCount > 0 && words.kind === "error" &&<p role="alert">{words.message}</p>}
           {detail.wordCount > 0 && words.kind === "ok" && (
             <>
               <table style={{ width: "100%" }}>
