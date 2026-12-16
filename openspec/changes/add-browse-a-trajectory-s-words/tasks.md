@@ -18,7 +18,7 @@
 - [x] 1.6 Word table and paging
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
   - tests: app/web/test/TrajectoryTable.test.tsx
-- [ ] 1.7 Filter, sort and address state
+- [x] 1.7 Filter, sort and address state
   - files: app/web/src/TrajectoryPage.tsx
   - tests: app/web/test/TrajectoryFilters.test.tsx
 - [x] 1.8 Word sentences and phone layout

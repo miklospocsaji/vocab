@@ -184,7 +184,7 @@ export function TrajectoryPage(): ReactNode {
               </select>
             </p>
           )}
-          {detail.wordCount > 0 && words.kind === "error" &&<p role="alert">{words.message}</p>}
+          {detail.wordCount > 0 && words.kind === "error" && <p role="alert">{words.message}</p>}
           {detail.wordCount > 0 && words.kind === "ok" && (
             <>
               <table style={{ width: "100%" }}>
