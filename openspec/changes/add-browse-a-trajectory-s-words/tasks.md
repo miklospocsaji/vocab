@@ -3,7 +3,7 @@
 - [x] 1.1 Trajectory detail API route
   - files: app/api/src/browse.ts, app/api/src/handlers/browse.ts
   - tests: app/api/test/browse-detail.test.ts
-- [x] 1.2 Words page API with migration, sorting and book filter
+- [ ] 1.2 Words page API with migration, sorting and book filter
   - files: app/api/src/browse.ts, app/api/src/handlers/browse.ts, app/api/src/migrations/0007-index-trajectory-words-and-lookups.ts
   - tests: app/api/test/browse-words.test.ts, app/api/test/browse-migration.test.ts
 - [x] 1.3 Word lookups API route
