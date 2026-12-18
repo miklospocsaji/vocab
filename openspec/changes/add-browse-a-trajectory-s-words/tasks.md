@@ -12,7 +12,7 @@
 - [x] 1.4 Browse routes in the app stack
   - files: infra/src/app/api.ts
   - tests: infra/test/browse-routes.test.ts
-- [ ] 1.5 Trajectory page shell, link and upload controls
+- [x] 1.5 Trajectory page shell, link and upload controls
   - files: app/web/src/TrajectoryPage.tsx, app/web/src/Trajectories.tsx, app/web/src/App.tsx, app/web/src/api.ts, app/web/src/Upload.tsx
   - tests: app/web/test/TrajectoryPage.test.tsx
 - [x] 1.6 Word table and paging
