@@ -20,6 +20,8 @@ export interface DataApiConfig {
   readonly secretArn: string;
   /** The environment's database, such as `vocab_test`. */
   readonly database: string;
+  /** How long a statement waits for a paused cluster to resume before it fails; 30 s by default. */
+  readonly resumeTimeoutMs?: number;
 }
 
 type DataApiCommand =
@@ -35,7 +37,7 @@ export interface DataApiDeps {
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
-/** How long a paused cluster may take to wake (about 15 s) before a statement fails. */
+/** The default `resumeTimeoutMs`: a request cannot wait longer, and a wake usually takes about 15 s. */
 const RESUME_TIMEOUT_MS = 30_000;
 const FIRST_DELAY_MS = 500;
 const MAX_DELAY_MS = 4_000;
@@ -61,11 +63,11 @@ export function createDataApiDb(config: DataApiConfig, deps: DataApiDeps = {}): 
   const client = deps.client ?? sdkClient();
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const { resourceArn, secretArn, database } = config;
+  const { resourceArn, secretArn, database, resumeTimeoutMs = RESUME_TIMEOUT_MS } = config;
 
-  /** Sends a command, retrying while the cluster resumes, for up to 30 s. */
+  /** Sends a command, retrying while the cluster resumes, for up to `resumeTimeoutMs`. */
   async function send<T>(command: DataApiCommand): Promise<T> {
-    const deadline = now() + RESUME_TIMEOUT_MS;
+    const deadline = now() + resumeTimeoutMs;
     let delay = FIRST_DELAY_MS;
     for (;;) {
       try {

@@ -20,7 +20,7 @@ All of that is much for a one-person app with a small budget. Tests also need a 
   - one database and one role per environment: `vocab_test` and `vocab_prod`, each with its own Secrets Manager secret
   - each environment's Lambdas may read only their own secret
 - **Code talks to a small `Db` interface** (`app/api/src/db/db.ts`), with named parameters (`:name`):
-  - The Data API adapter is used in AWS. It retries while a paused cluster wakes.
+  - The Data API adapter is used in AWS. It retries while a paused cluster wakes: for up to 30 s in a request, and 2 minutes in the migrations.
   - The PGlite adapter (`@electric-sql/pglite`, Postgres compiled to WASM) is used in tests, so tests run real SQL and the real migrations in-process. PGlite is a dev dependency only.
 - **Migrations are an ordered list of TypeScript modules** exporting SQL (`app/api/src/migrations/`), applied by a small runner that records them in `app.schema_migrations`. The list is append-only. A custom resource runs them on every deploy of a new commit (ADR 0006).
 
@@ -34,7 +34,7 @@ All of that is much for a one-person app with a small budget. Tests also need a 
 
 ## Consequences
 
-- The first request after a pause takes about 15 s.
+- The first request after a pause takes about 15 s. It can take longer: on 18 December 2026 it took over 30 s.
 - Data API limits: about 1 MB per result and 45 s per statement. Large imports write in batches.
 - The `:name` to `$n` rewrite for PGlite must leave casts (`::`) and string literals alone; it is tested.
 - SQL is written by hand behind `Db`; there is no ORM.
