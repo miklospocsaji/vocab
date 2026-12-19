@@ -15,7 +15,7 @@ export function uploadResultText(r: UploadResponse): string[] {
   return lines;
 }
 
-export function Upload(props: { trajectoryId: string }) {
+export function Upload(props: { trajectoryId: string; onUploaded?: (result: UploadResponse) => void }) {
   const auth = useAuth();
   const [file, setFile] = useState<File | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
@@ -37,6 +37,7 @@ export function Upload(props: { trajectoryId: string }) {
       const result = await uploadVocab(token, props.trajectoryId, file);
       setIsError(!result.ok);
       setMessages(result.ok ? uploadResultText(result.value) : [result.message]);
+      if (result.ok) props.onUploaded?.(result.value);
     } finally {
       setUploading(false);
     }
@@ -56,7 +57,7 @@ export function Upload(props: { trajectoryId: string }) {
           }}
         />
       </label>{" "}
-      <button type="button" style={control} disabled={file === undefined || uploading} onClick={() => void send()}>
+      <button type="button" style={{ ...control, minHeight: 44 }} disabled={file === undefined || uploading} onClick={() => void send()}>
         Upload
       </button>
       {uploading && <p style={wrap}>Uploading…</p>}

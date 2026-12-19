@@ -6,6 +6,9 @@ import {
   TrajectoryListResponse,
   UPLOAD_MESSAGES,
   UploadResponse,
+  TrajectoryDetailResponse,
+  WordLookupsResponse,
+  WordPageResponse,
   type CreateTrajectoryRequest,
 } from "@vocab/contracts";
 
@@ -54,6 +57,44 @@ export function renameTrajectory(token: string, id: string, name: string): Promi
 
 export function deleteTrajectory(token: string, id: string): Promise<ApiResult<null>> {
   return call(token, "DELETE", `/trajectories/${id}`, undefined, () => null);
+}
+
+export function getTrajectory(token: string, id: string): Promise<ApiResult<TrajectoryDetailResponse>> {
+  return call(token, "GET", `/trajectories/${encodeURIComponent(id)}`, undefined, (j) =>
+    TrajectoryDetailResponse.parse(j),
+  );
+}
+
+export function listWords(
+  token: string,
+  id: string,
+  query: { book?: string | undefined; sort: string; page: number },
+): Promise<ApiResult<WordPageResponse>> {
+  const params = new URLSearchParams();
+  if (query.book !== undefined) params.set("book", query.book);
+  params.set("sort", query.sort);
+  params.set("page", String(query.page));
+  return call(token, "GET", `/trajectories/${encodeURIComponent(id)}/words?${params.toString()}`, undefined, (j) =>
+    WordPageResponse.parse(j),
+  );
+}
+
+export function listWordLookups(
+  token: string,
+  id: string,
+  wordId: string,
+  book?: string,
+): Promise<ApiResult<WordLookupsResponse>> {
+  const params = new URLSearchParams();
+  if (book !== undefined) params.set("book", book);
+  const qs = params.toString();
+  return call(
+    token,
+    "GET",
+    `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/lookups${qs === "" ? "" : `?${qs}`}`,
+    undefined,
+    (j) => WordLookupsResponse.parse(j),
+  );
 }
 
 export async function uploadVocab(token: string, trajectoryId: string, file: Blob): Promise<ApiResult<UploadResponse>> {
