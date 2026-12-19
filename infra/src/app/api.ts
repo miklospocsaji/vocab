@@ -99,6 +99,21 @@ export class Api extends Construct {
       integration: new HttpLambdaIntegration("Uploads", uploads),
     });
 
+    const browse = nodeFunction(this, "BrowseFunction", {
+      entry: "app/api/src/handlers/browse.ts",
+      description: "GET /trajectories/{id}, its words and a word's lookups: browses a trajectory",
+      environment: { ...props.database.environment },
+    });
+    props.database.grant(browse);
+    const browseIntegration = new HttpLambdaIntegration("Browse", browse);
+    api.addRoutes({ path: "/trajectories/{id}", methods: [HttpMethod.GET], integration: browseIntegration });
+    api.addRoutes({ path: "/trajectories/{id}/words", methods: [HttpMethod.GET], integration: browseIntegration });
+    api.addRoutes({
+      path: "/trajectories/{id}/words/{wordId}/lookups",
+      methods: [HttpMethod.GET],
+      integration: browseIntegration,
+    });
+
     const target = RecordTarget.fromAlias(
       new ApiGatewayv2DomainProperties(domain.regionalDomainName, domain.regionalHostedZoneId),
     );

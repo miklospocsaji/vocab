@@ -1,4 +1,4 @@
-import type { VocabSelection } from "@vocab/contracts";
+import type { Trajectory, VocabSelection } from "@vocab/contracts";
 import type { Db } from "./db/db.ts";
 
 const BATCH_ROWS = 500;
@@ -14,6 +14,30 @@ export async function findOwnTrajectory(
   );
   const row = rows[0];
   return row === undefined ? undefined : { id: row.id, foreignLanguage: row.foreign_language };
+}
+
+export async function getOwnTrajectory(db: Db, sub: string, id: string): Promise<Trajectory | undefined> {
+  const rows = await db.query<{
+    id: string;
+    name: string;
+    foreign_language: Trajectory["foreignLanguage"];
+    own_language: Trajectory["ownLanguage"];
+    created_at: string;
+  }>(
+    `SELECT t.id, t.name, t.foreign_language, t.own_language,
+  to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
+FROM app.trajectories t JOIN app.users u ON u.id = t.user_id WHERE t.id = :id::uuid AND u.sub = :sub`,
+    { id, sub },
+  );
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    foreignLanguage: row.foreign_language,
+    ownLanguage: row.own_language,
+    createdAt: row.created_at,
+  };
 }
 
 async function insertBatches(

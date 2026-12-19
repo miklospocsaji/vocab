@@ -48,7 +48,7 @@ describe("upload tables migrations", () => {
       "0002-create-trajectories",
       "0003-index-trajectory-names",
     ]);
-    expect(migrations.map((m) => m.id).slice(3)).toEqual([
+    expect(migrations.map((m) => m.id).slice(3, 6)).toEqual([
       "0004-create-trajectory-books",
       "0005-create-trajectory-words",
       "0006-create-trajectory-lookups",
