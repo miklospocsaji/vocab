@@ -10,6 +10,13 @@ import { migrations } from "../migrations/index.ts";
 
 const PHYSICAL_ID = "app-migrations";
 
+/**
+ * How long the migrations wait for a paused cluster to resume. It can take over 30 s, and giving
+ * up fails the deploy and then its rollback, which leaves the stack in UPDATE_ROLLBACK_FAILED.
+ * Well within the function's 5 minutes (`infra/src/app/migrations.ts`).
+ */
+export const MIGRATION_RESUME_TIMEOUT_MS = 120_000;
+
 export interface MigrateDeps {
   readonly db: Db;
   readonly migrations: readonly Migration[];
@@ -41,7 +48,7 @@ export function resetFromEnv(env: Record<string, string | undefined>): boolean {
 
 export function handler(event: CloudFormationCustomResourceEvent): Promise<ProviderResult> {
   return onMigrateEvent(event, {
-    db: createDataApiDb(dataApiConfigFromEnv(process.env)),
+    db: createDataApiDb({ ...dataApiConfigFromEnv(process.env), resumeTimeoutMs: MIGRATION_RESUME_TIMEOUT_MS }),
     migrations,
     reset: resetFromEnv(process.env),
   });

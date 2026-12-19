@@ -7,6 +7,7 @@ import {
 } from "@aws-sdk/client-rds-data";
 import { describe, expect, it } from "vitest";
 import { createDataApiDb, type DataApiDeps } from "../src/db/data-api.ts";
+import { MIGRATION_RESUME_TIMEOUT_MS } from "../src/handlers/migrate.ts";
 
 // A stubbed RDSDataClient: no AWS. Each sent command is recorded, and `respond` answers it.
 
@@ -39,7 +40,7 @@ function stub(respond: (sent: Sent) => unknown) {
       return Promise.resolve();
     },
   };
-  return { deps, sent, sleeps };
+  return { deps, sent, sleeps, waited: () => clock };
 }
 
 const resuming = () => new DatabaseResumingException({ message: "resuming", $metadata: {} });
@@ -101,6 +102,21 @@ describe("createDataApiDb", () => {
     const waited = sleeps.reduce((sum, ms) => sum + ms, 0);
     expect(waited).toBeLessThanOrEqual(30_000);
     expect(waited).toBeGreaterThan(25_000);
+  });
+
+  it("Scenario: Migrations wait up to 2 minutes for a resuming database", async () => {
+    const migrationConfig = { ...config, resumeTimeoutMs: MIGRATION_RESUME_TIMEOUT_MS };
+    const slow = stub(() => {
+      if (slow.waited() < 90_000) throw resuming();
+      return { formattedRecords: "[{\"ok\":1}]" };
+    });
+    expect(await createDataApiDb(migrationConfig, slow.deps).query("SELECT 1 AS ok")).toEqual([{ ok: 1 }]);
+
+    const stuck = stub(() => {
+      throw resuming();
+    });
+    await expect(createDataApiDb(migrationConfig, stuck.deps).query("SELECT 1")).rejects.toBeInstanceOf(DatabaseResumingException);
+    expect(stuck.waited()).toBe(120_000);
   });
 
   it("Scenario: Other errors are not retried", async () => {
