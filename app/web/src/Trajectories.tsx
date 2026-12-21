@@ -1,11 +1,19 @@
 import { LANGUAGE_CODES, LANGUAGE_NAMES, Language, type Trajectory } from "@vocab/contracts";
 import { useEffect, useState, type SyntheticEvent } from "react";
+import { Link, useInRouterContext } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { Upload } from "./Upload.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
 
 const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
 const wrap = { overflowWrap: "anywhere" } as const;
+
+// The list is also rendered outside a router (its own tests); there the link is a plain anchor.
+function NameLink(props: { id: string; name: string }) {
+  const inRouter = useInRouterContext();
+  const to = `/trajectories/${props.id}`;
+  return inRouter ? <Link to={to}>{props.name}</Link> : <a href={to}>{props.name}</a>;
+}
 
 function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDeleted: (id: string) => void }) {
   const auth = useAuth();
@@ -67,7 +75,9 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
         </form>
       ) : (
         <div>
-          <strong style={{ ...wrap, display: "block" }}>{t.name}</strong>
+          <strong style={{ ...wrap, display: "block" }}>
+            <NameLink id={t.id} name={t.name} />
+          </strong>
           <span style={{ ...wrap, display: "block" }}>
             {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
           </span>

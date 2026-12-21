@@ -1,0 +1,29 @@
+# Tasks
+
+- [x] 1.1 Trajectory detail API route
+  - files: app/api/src/browse.ts, app/api/src/handlers/browse.ts
+  - tests: app/api/test/browse-detail.test.ts
+- [x] 1.2 Words page API with migration, sorting and book filter
+  - files: app/api/src/browse.ts, app/api/src/handlers/browse.ts, app/api/src/migrations/0007-index-trajectory-words-and-lookups.ts
+  - tests: app/api/test/browse-words.test.ts, app/api/test/browse-migration.test.ts
+- [x] 1.3 Word lookups API route
+  - files: app/api/src/browse.ts, app/api/src/handlers/browse.ts
+  - tests: app/api/test/browse-lookups.test.ts
+- [x] 1.4 Browse routes in the app stack
+  - files: infra/src/app/api.ts
+  - tests: infra/test/browse-routes.test.ts
+- [x] 1.5 Trajectory page shell, link and upload controls
+  - files: app/web/src/TrajectoryPage.tsx, app/web/src/Trajectories.tsx, app/web/src/App.tsx, app/web/src/api.ts, app/web/src/Upload.tsx
+  - tests: app/web/test/TrajectoryPage.test.tsx
+- [x] 1.6 Word table and paging
+  - files: app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
+  - tests: app/web/test/TrajectoryTable.test.tsx
+- [x] 1.7 Filter, sort and address state
+  - files: app/web/src/TrajectoryPage.tsx
+  - tests: app/web/test/TrajectoryFilters.test.tsx
+- [x] 1.8 Word sentences and phone layout
+  - files: app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
+  - tests: app/web/test/TrajectorySentences.test.tsx
+- [x] 1.9 Upload refreshes the page
+  - files: app/web/src/TrajectoryPage.tsx, app/web/src/Upload.tsx
+  - tests: app/web/test/TrajectoryUpload.test.tsx
