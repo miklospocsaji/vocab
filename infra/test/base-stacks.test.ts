@@ -19,6 +19,7 @@ function synthBase() {
     zoneName,
     apiDomainNames: ["api.vocab.logtion.app", "api.test.vocab.logtion.app"],
     databases: { test: "vocab_test", prod: "vocab_prod" },
+    translationModels: { test: "test.model-v1:0", prod: "prod.model-v1:0" },
   });
   const assembly = app.synth();
   return {
@@ -179,7 +180,7 @@ describe("VocabShared", () => {
     for (const id of secretRefs().environments) expect(statements.some((statement) => mentions(statement, `"${id}"`))).toBe(true);
   });
 
-  it("Scenario: The shared stack writes the four SSM parameters", () => {
+  it("Scenario: The shared stack writes the six SSM parameters", () => {
     const names = Object.values(resourcesOf(shared, "AWS::SSM::Parameter"))
       .map((parameter) => parameter.Properties?.["Name"])
       .sort();
@@ -187,8 +188,20 @@ describe("VocabShared", () => {
       "/vocab/base/api-certificate-arn",
       "/vocab/base/cluster-arn",
       "/vocab/base/prod/database-secret-arn",
+      "/vocab/base/prod/translation-model-arn",
       "/vocab/base/test/database-secret-arn",
+      "/vocab/base/test/translation-model-arn",
     ]);
+  });
+
+  it("Scenario: Each environment's translation model is written to SSM as its ARN", () => {
+    for (const environment of ["test", "prod"]) {
+      shared.hasResourceProperties("AWS::SSM::Parameter", {
+        Name: `/vocab/base/${environment}/translation-model-arn`,
+        Type: "String",
+        Value: `arn:aws:bedrock:eu-central-1::foundation-model/${environment}.model-v1:0`,
+      });
+    }
   });
 
   it("Scenario: No base stack reports missing context", () => {

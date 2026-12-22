@@ -1,0 +1,14 @@
+{
+  "name": "@vocab/enrichment-evals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "trial": "node trial.ts",
+    "score": "node score.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "3.1178.0",
+    "zod": "4.6.7"
+  }
+}

@@ -67,6 +67,7 @@ export function buildStacks(app: App, name: string, options: BuildOptions): Stac
         zoneName,
         apiDomainNames: [environments.prod.api, environments.test.api],
         databases: { test: environments.test.database, prod: environments.prod.database },
+        translationModels: { test: environments.test.translationModel, prod: environments.prod.translationModel },
       }),
     );
     return stacks;

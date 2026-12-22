@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Translation trial</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#ccc, #555); --mark: light-dark(#fff1b8, #5c4a00); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 0 auto; padding: 0 1rem 4rem; }
+  header { position: sticky; top: 0; background: Canvas; border-bottom: 1px solid var(--line); padding: .6rem 0; display: flex; gap: 1rem; align-items: center; }
+  header button { margin-left: auto; }
+  section { border-bottom: 1px solid var(--line); padding: 1.2rem 0; scroll-margin-top: 3.5rem; }
+  h2 { margin: 0; }
+  blockquote { margin: .4rem 0; padding-left: .8rem; border-left: 3px solid var(--line); }
+  blockquote small { opacity: .7; }
+  mark { background: var(--mark); color: inherit; }
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+  .answer { border: 1px solid var(--line); border-radius: 6px; padding: .6rem 1rem; }
+  h3 { margin: 0; }
+  [role=radiogroup] small { opacity: .75; }
+  textarea, input[type=text] { width: 100%; box-sizing: border-box; font: inherit; }
+  label { display: block; }
+  .better label { display: inline; }
+  .better, .expected { margin-top: .8rem; }
+</style>
+<header><strong>Translation trial</strong><span id="progress" role="status"></span><button id="download">Download ratings.json</button></header>
+<p>Grade each answer against your dictionary, and pick the best. The letters stand for different models from word to word. Your grades are kept in this browser; download them when you are done.</p>
+<main></main>
+<script>
+const data = /*DATA*/ null;
+const storageKey = `translation-trial-${data.run}`;
+const state = JSON.parse(localStorage.getItem(storageKey) ?? "null") ?? { run: data.run, words: {} };
+for (const { word, sentences } of data.words) state.words[word] ??= { grades: {}, expectedMeanings: "", expectedInSentences: sentences.map(() => ""), note: "" };
+
+const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+
+function save() {
+  localStorage.setItem(storageKey, JSON.stringify(state));
+  const done = data.words.filter(({ word, answers }) => {
+    const own = state.words[word];
+    return answers.every(({ label, translation }) => !translation || own.grades[label]);
+  }).length;
+  document.getElementById("progress").textContent = `${done} of ${data.words.length} words graded`;
+}
+
+function choice(name, text, checked, choose) {
+  const input = el("input", { type: "radio", name, checked });
+  input.addEventListener("change", () => { choose(); save(); });
+  return el("label", {}, input, ` ${text}`);
+}
+
+function field(tag, label, value, write) {
+  const input = el(tag, tag === "input" ? { type: "text", value } : { value, rows: 4 });
+  input.addEventListener("input", () => { write(input.value); save(); });
+  return { input, node: el("label", {}, label, input) };
+}
+
+/** The sentence with the looked-up word marked. */
+function quoted(text, word) {
+  const at = text.toLowerCase().indexOf(word.toLowerCase());
+  return at < 0 ? [text] : [text.slice(0, at), el("mark", {}, text.slice(at, at + word.length)), text.slice(at + word.length)];
+}
+
+function answerCard(index, own, { label, translation }) {
+  const card = el("div", { className: "answer" }, el("h3", {}, `Answer ${label}`));
+  if (!translation) { card.append(el("p", {}, "No usable answer.")); return card; }
+  card.append(el("div", {}, `Dictionary form: ${translation.lemma}`));
+  card.append(el("ol", {}, ...translation.meanings.map((meaning) => el("li", {}, el("strong", {}, meaning.translations.join(", ")), ` (${meaning.partOfSpeech}): ${meaning.hint}`))));
+  for (const entry of translation.sentences) card.append(el("div", {}, `Sentence ${entry.sentence}: meaning ${entry.meaning}, `, el("strong", {}, entry.translation)));
+  card.append(el("hr"));
+  card.append(el("div", { role: "radiogroup", ariaLabel: `Grade of answer ${label}` },
+    ...Object.entries(data.grades).map(([grade, text]) => {
+      const [name, rest] = text.split(": ");
+      const option = choice(`${index}-${label}`, "", own.grades[label] === grade, () => { own.grades[label] = grade; });
+      option.title = rest;
+      option.append(el("strong", {}, name), el("small", {}, `: ${rest}`));
+      return option;
+    })));
+  return card;
+}
+
+data.words.forEach(({ word, sentences, answers }, index) => {
+  const own = state.words[word];
+  const meanings = field("textarea", "Expected meanings, most common first, one per line", own.expectedMeanings, (value) => { own.expectedMeanings = value; });
+  const inSentences = sentences.map((_, at) => field("input", `Expected translation in sentence ${at + 1}`, own.expectedInSentences[at], (value) => { own.expectedInSentences[at] = value; }));
+  const copy = answers.filter(({ translation }) => translation).map(({ label, translation }) => {
+    const button = el("button", { type: "button" }, `Fill in from ${label}`);
+    button.addEventListener("click", () => {
+      meanings.input.value = own.expectedMeanings = translation.meanings.map((meaning) => meaning.translations.join(", ")).join("\n");
+      translation.sentences.forEach((entry, at) => { inSentences[at].input.value = own.expectedInSentences[at] = entry.translation; });
+      save();
+    });
+    return button;
+  });
+  document.querySelector("main").append(el("section", {},
+    el("h2", {}, `${index + 1}. ${word}`),
+    ...sentences.map(({ text, book }, at) => el("blockquote", {}, `${at + 1}. `, ...quoted(text, word), el("br"), el("small", {}, book))),
+    el("div", { className: "answers" }, ...answers.map((answer) => answerCard(index, own, answer))),
+    el("div", { className: "better", role: "radiogroup", ariaLabel: "Best answer" }, "Best answer: ", ...answers.filter(({ translation }) => translation).flatMap(({ label }) => [choice(`${index}-best`, label, own.best === label, () => { own.best = label; }), " "])),
+    el("div", { className: "expected" }, ...copy.flatMap((button) => [button, " "]), meanings.node, ...inSentences.map(({ node }) => node), field("input", "Note", own.note, (value) => { own.note = value; }).node),
+  ));
+});
+save();
+
+document.getElementById("download").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([`${JSON.stringify(state, null, 2)}\n`], { type: "application/json" }));
+  el("a", { href: url, download: "ratings.json" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</html>

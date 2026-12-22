@@ -1,0 +1,298 @@
+[
+  {
+    "word": "Colon",
+    "meanings": [
+      "vékonybél",
+      "kettőspont"
+    ],
+    "sentences": [
+      {
+        "text": "CHAPTER TWO “Thinking” and “Feeling” It is necessary to know the power and the infirmity of our nature, before we can determine what reason can do in restraining the emotions, and what is beyond her power. —Benedict de Spinoza The Colon Doctor with a Gut Feeling Not long ago, Clark Harris, a gastroenterologist in New York City, bought stock in CNH Global N.V., a company that makes farming and construction equipment.",
+        "expected": "vékonybél"
+      }
+    ]
+  },
+  {
+    "word": "Grace",
+    "meanings": [
+      "elegancia",
+      "kegyelem",
+      "Grace (név)",
+      "díszíteni"
+    ],
+    "sentences": [
+      {
+        "text": "“Grace!",
+        "expected": "Grace"
+      }
+    ]
+  },
+  {
+    "word": "Reserve",
+    "meanings": [
+      "tartalék, készlet",
+      "lefoglal, fenntart",
+      "rezervátum, védett terület"
+    ],
+    "sentences": [
+      {
+        "text": "To do this, the Federal Reserve creates new bank reserves out of thin air and buys existing assets, like Treasuries or mortgage-backed securities with those new reserves.",
+        "expected": "készpénztartalék"
+      }
+    ]
+  },
+  {
+    "word": "barb",
+    "meanings": [
+      "csúcs, farkasfog, sarok",
+      "csípős megjegyzés, sértő megjegyzés"
+    ],
+    "sentences": [
+      {
+        "text": "She ignored the barb.",
+        "expected": "csípős megjegyzés"
+      }
+    ]
+  },
+  {
+    "word": "bend",
+    "meanings": [
+      "hajlít, meghajlít, elhajlít",
+      "kanyar, hajlat, hajtás",
+      "meghajol, hajol"
+    ],
+    "sentences": [
+      {
+        "text": "I poke a whisker with my finger and it doesn’t bend.",
+        "expected": "hajlít"
+      }
+    ]
+  },
+  {
+    "word": "canal",
+    "meanings": [
+      "csatorna, vízi út",
+      "fülcsatorna, cső"
+    ],
+    "sentences": [
+      {
+        "text": "The new rulers conscripted the islanders to dig a canal across the archipelago, and, when the Yapese proved unwilling, began commandeering their stone money, defacing the coins with black painted crosses and telling their subjects that they could only be redeemed through labor.",
+        "expected": "csatorna"
+      }
+    ]
+  },
+  {
+    "word": "commission",
+    "meanings": [
+      "jutalék",
+      "bizottság",
+      "bűncselekmény",
+      "cselekedet"
+    ],
+    "sentences": [
+      {
+        "text": "What’s more, buying a mug you do not own feels like an act of commission; deciding not to sell one you do own feels like an act of omission.",
+        "expected": "cselekedet"
+      }
+    ]
+  },
+  {
+    "word": "crook",
+    "meanings": [
+      "bűnöző, csaló, gonosztevő",
+      "horog, görbület",
+      "meghajlít, horoggá hajlít"
+    ],
+    "sentences": [
+      {
+        "text": "He called Robin Hood a crook.",
+        "expected": "bűnöző"
+      }
+    ]
+  },
+  {
+    "word": "cue",
+    "meanings": [
+      "jel, szignál",
+      "biliárdütő, ütő",
+      "jelez, jelzést ad"
+    ],
+    "sentences": [
+      {
+        "text": "The second stage is a form of looking forward: Between the time of the cue and the delivery of the reward, the rats work on recognizing which particular kind of reward is coming.",
+        "expected": "jel"
+      }
+    ]
+  },
+  {
+    "word": "foil",
+    "meanings": [
+      "fólia",
+      "meghiúsít, akadályoz",
+      "ellentétes szereplő, kontrasztos karakter",
+      "szúrófegyver, tüs"
+    ],
+    "sentences": [
+      {
+        "text": "“Get a square of metal foil.",
+        "expected": "fólia"
+      }
+    ]
+  },
+  {
+    "word": "grouse",
+    "meanings": [
+      "panaszkodik",
+      "túz",
+      "panasz",
+      "túzot vadászik"
+    ],
+    "sentences": [
+      {
+        "text": "I grouse.",
+        "expected": "panaszkodik"
+      }
+    ]
+  },
+  {
+    "word": "hawking",
+    "meanings": [
+      "sas",
+      "kínálgat",
+      "dob",
+      "sóvárval vadászik",
+      "kínálgatás"
+    ],
+    "sentences": [
+      {
+        "text": "If a financial advisor or website is hawking a hedge fund, mutual fund, or other investment vehicle that “seeks to beat the market,” ask this simple question: Over the long run, what percentage of money managers outperform the market average?",
+        "expected": "kínálgat"
+      }
+    ]
+  },
+  {
+    "word": "hitch",
+    "meanings": [
+      "akadály, gond, zavar",
+      "csomó, kötés",
+      "rögzít, beköt",
+      "összeházasodik"
+    ],
+    "sentences": [
+      {
+        "text": "The money came with a hitch.”",
+        "expected": "akadály"
+      }
+    ]
+  },
+  {
+    "word": "hull",
+    "meanings": [
+      "hajótest, test",
+      "héj"
+    ],
+    "sentences": [
+      {
+        "text": "I think it’s the hull.",
+        "expected": "hajótest"
+      },
+      {
+        "text": "It’s roughly triangle-shaped and it has gable-like protrusions along its hull.",
+        "expected": "hajótest"
+      },
+      {
+        "text": "Yeah, I’m pretty sure that’s a hull-mounted robot.",
+        "expected": "hajótest"
+      }
+    ]
+  },
+  {
+    "word": "mercury",
+    "meanings": [
+      "higany",
+      "Merkúr",
+      "Mercurius"
+    ],
+    "sentences": [
+      {
+        "text": "His blood is mostly liquid mercury.",
+        "expected": "higany"
+      }
+    ]
+  },
+  {
+    "word": "patch",
+    "meanings": [
+      "rész, szakasz, terület",
+      "folt, javítófolt",
+      "javítócsomag, frissítő",
+      "javít, foltoz"
+    ],
+    "sentences": [
+      {
+        "text": "If you want to learn, I’ll take you boys into the briar patch, a place almost everyone else avoids.",
+        "expected": "rész"
+      }
+    ]
+  },
+  {
+    "word": "pitch",
+    "meanings": [
+      "tetőfokára hágó izgalom",
+      "felfokozott hevület",
+      "lázas izgatottság"
+    ],
+    "sentences": [
+      {
+        "text": "Of course, if you were constantly surprised by everything, you would live your entire life at fever pitch and die of nervous exhaustion.",
+        "expected": "teljes izgalom"
+      }
+    ]
+  },
+  {
+    "word": "shell",
+    "meanings": [
+      "héj, kagylóhéj, páncél",
+      "ágyúgolyó, gránát, lövedék",
+      "váz, hullám, keret",
+      "hámoz, héját húz, képzelt"
+    ],
+    "sentences": [
+      {
+        "text": "Some coastal participants could spend their surplus time directly making shell beads, whereas other inland participants could spend their time accumulating other surplus resources, and then trading some of those surplus resources for shell beads.",
+        "expected": "héj"
+      }
+    ]
+  },
+  {
+    "word": "smack",
+    "meanings": [
+      "csap",
+      "csapás, rábarkintás",
+      "csapó hang",
+      "heroin",
+      "íz"
+    ],
+    "sentences": [
+      {
+        "text": "I fall onto the table and smack a set of supply drawers with my shin.",
+        "expected": "csap"
+      }
+    ]
+  },
+  {
+    "word": "staple",
+    "meanings": [
+      "alapvető élelmiszer, alapellem",
+      "kapcsos tű, fogó",
+      "fő termék, főcikk",
+      "összekapcsol, megszilárdít"
+    ],
+    "sentences": [
+      {
+        "text": "Grain served as a food staple for the region, was often used to pay daily wages, and frequently served as a unit of account for other transactions.46 The Code of Hammurabi, which is nearly four thousand years old, enforced grain as legal tender: 108.",
+        "expected": "alapvető élelmiszer"
+      }
+    ]
+  }
+]

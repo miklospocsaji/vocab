@@ -5,3 +5,4 @@ coverage/
 *.tsbuildinfo
 .env*
 cdk.out/
+evals/enrichment/results/

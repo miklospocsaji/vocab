@@ -17,7 +17,8 @@ import { nodeFunction } from "../lambda.ts";
 import { parameters } from "../parameters.ts";
 
 // VocabShared (base, eu-central-1, owner only): the API certificate, the VPC, the Aurora
-// cluster holding both environments' databases, their secrets and roles (ADR 0007).
+// cluster holding both environments' databases, their secrets and roles (ADR 0007), and each
+// environment's translation model (ADR 0008).
 
 export interface SharedStackProps extends StackProps {
   readonly zoneName: string;
@@ -25,6 +26,8 @@ export interface SharedStackProps extends StackProps {
   readonly apiDomainNames: readonly [string, ...string[]];
   /** Each environment's database, also the name of its role. */
   readonly databases: Readonly<Record<string, string>>;
+  /** Each environment's Bedrock translation model, by its model id. */
+  readonly translationModels: Readonly<Record<string, string>>;
 }
 
 export class SharedStack extends Stack {
@@ -127,6 +130,15 @@ export class SharedStack extends Stack {
       parameterName: parameters.clusterArn,
       stringValue: cluster.clusterArn,
     });
+
+    // A model's ARN, not its id: the app stack grants the API invoke on exactly this value, and
+    // the Converse API takes it as the model id.
+    for (const [environment, model] of Object.entries(props.translationModels)) {
+      new StringParameter(this, `${capitalise(environment)}TranslationModelArnParameter`, {
+        parameterName: parameters.translationModelArn(environment),
+        stringValue: `arn:aws:bedrock:${this.region}::foundation-model/${model}`,
+      });
+    }
   }
 }
 

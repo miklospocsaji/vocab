@@ -38,8 +38,8 @@ Real files usually carry more: `BOOK_INFO.asin` and `guid`, `WORDS.profileid`, `
 
 ### Enrichment pipeline
 
-- Runs asynchronously after upload (S3 → SQS → Lambda), never on the read path.
-- For each new word in context, one Claude call (Batch API where latency allows) returns: lemma, part of speech, the sense used in this context, its translation into the own language, and 2–3 graded example sentences with translations.
+- Runs asynchronously after upload (S3 → SQS → Lambda), never on the read path. A single word can also be translated when the user asks for it.
+- For each new word, one model call on Amazon Bedrock (ADR 0008) returns: lemma, its meanings from the most to the least common (part of speech and translations into the own language), the meaning used in each of its sentences, and 2–3 graded example sentences with translations.
 - Ground with open data where available (Wiktionary extracts via kaikki.org, Tatoeba sentence pairs) and record which source each item came from.
 - Quality is measured by `evals/enrichment/`: about 50 word-in-context cases per language pair with the expected Hungarian sense. Any prompt or model change must not lower the score.
 
@@ -92,4 +92,5 @@ Decided on 26–27 October 2026 and treated as requirements.
 - [x] **Fixture data:** an anonymised copy in git, produced by a committed script that keeps the structure and real sentences from a few books and strips device IDs and ASINs.
 - [x] **UX direction:** decide after the three prototypes; no leaning before then.
 - [x] **Domain:** web app at `vocab.logtion.app`, API at `api.vocab.logtion.app`. The owner's domain `logtion.app` delegates `vocab.logtion.app` to a Route 53 hosted zone in the app's AWS account (NS records added at the owner's DNS). Certificates come from ACM with DNS validation; the CloudFront certificate must be issued in us-east-1, while the API certificate lives in eu-central-1.
+- [x] **Translation model (22 December 2026):** `openai.gpt-oss-120b-1:0` on Bedrock in both environments, set per environment in `infra/config.ts`, after the trial in `evals/enrichment/` (ADR 0008).
 - [x] **Environments (27 November 2026):** two, `test` and `prod`, in the app's own AWS account (100159507559), replacing a preview per pull request. `test` runs the `test` branch, which is `master` plus at most one feature branch, at `test.vocab.logtion.app` and `api.test.vocab.logtion.app`. Its database is rebuilt on every deploy of a new commit. `prod` runs `master`. Both share one Aurora cluster, with one database each (ADRs 0006 and 0007).
