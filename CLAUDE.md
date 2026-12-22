@@ -21,6 +21,7 @@ Kindle Vocab: a web app for practising the words looked up on a Kindle. `docs/br
 - `app/web`: the React PWA (Vite, React Router)
 - `app/fixtures`: anonymised Kindle `vocab.db` fixtures and the script that makes them
 - `app/*`: see brief section 2; packages appear as the work needs them
+- `evals/enrichment`: the translation trial, run by hand against Bedrock (paid; see its README)
 - `infra`: the CDK app: base stacks in `src/base/` (owner only), the app stack in `src/app-stack.ts` and `src/app/`, config in `config.ts`, scripts in `scripts/`
 
 ## Conventions
