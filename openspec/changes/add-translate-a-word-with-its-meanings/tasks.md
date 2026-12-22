@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Add the word_translations migration
+- [x] 1.1 Add the word_translations migration
   - scenarios: Translations table comes from a new migration; Database rejects a second translation of a word; Deleting a trajectory deletes its translations
   - files: app/api/src/migrations/0008-create-word-translations.ts, app/api/src/migrations/index.ts
   - tests: app/api/test/translations-migration.test.ts
