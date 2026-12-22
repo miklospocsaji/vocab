@@ -4,7 +4,7 @@
   - scenarios: Translations table comes from a new migration; Database rejects a second translation of a word; Deleting a trajectory deletes its translations
   - files: app/api/src/migrations/0008-create-word-translations.ts, app/api/src/migrations/index.ts
   - tests: app/api/test/translations-migration.test.ts
-- [ ] 1.2 Add the translation prompt, model call and store
+- [x] 1.2 Add the translation prompt, model call and store
   - files: app/api/src/translation/prompt.ts, app/api/src/translation/translate.ts, app/api/src/translation/store.ts
   - tests: app/api/test/translation-lib.test.ts
 - [ ] 1.3 Add the translation routes to the browse handler
