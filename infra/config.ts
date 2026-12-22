@@ -7,9 +7,24 @@ export const region = "eu-central-1";
 export const certificateRegion = "us-east-1";
 export const zoneName = "vocab.logtion.app";
 
+// `translationModel` is the Bedrock model that translates words (ADR 0008). The base stack writes
+// its ARN to SSM, where the app stack reads it, so changing it needs a base deploy, then an app
+// deploy.
 export const environments = {
-  test: { web: "test.vocab.logtion.app", api: "api.test.vocab.logtion.app", database: "vocab_test", resetDatabase: true },
-  prod: { web: "vocab.logtion.app", api: "api.vocab.logtion.app", database: "vocab_prod", resetDatabase: false },
+  test: {
+    web: "test.vocab.logtion.app",
+    api: "api.test.vocab.logtion.app",
+    database: "vocab_test",
+    resetDatabase: true,
+    translationModel: "openai.gpt-oss-120b-1:0",
+  },
+  prod: {
+    web: "vocab.logtion.app",
+    api: "api.vocab.logtion.app",
+    database: "vocab_prod",
+    resetDatabase: false,
+    translationModel: "openai.gpt-oss-120b-1:0",
+  },
 } as const;
 
 export type EnvironmentName = keyof typeof environments;

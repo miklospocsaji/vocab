@@ -6,4 +6,6 @@ export const parameters = {
   apiCertificateArn: "/vocab/base/api-certificate-arn",
   clusterArn: "/vocab/base/cluster-arn",
   databaseSecretArn: (environment: string): string => `/vocab/base/${environment}/database-secret-arn`,
+  /** The ARN of the Bedrock model that translates words in that environment (ADR 0008). */
+  translationModelArn: (environment: string): string => `/vocab/base/${environment}/translation-model-arn`,
 } as const;
