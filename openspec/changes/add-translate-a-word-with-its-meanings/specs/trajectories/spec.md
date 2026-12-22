@@ -30,6 +30,10 @@ A translation SHALL show "<word> → <lemma>" when the lemma differs from the wo
 - **WHEN** a signed-in user views the translation of "abhors" with the lemma "abhor"
 - **THEN** "abhors → abhor" is shown
 
+#### Scenario: Lemma differing only in case is not shown
+- **WHEN** a signed-in user views the translation of "Colon" with the lemma "colon"
+- **THEN** no arrow and no separate lemma are shown
+
 #### Scenario: Same lemma is not repeated
 - **WHEN** a signed-in user views the translation of "propulsion" with the lemma "propulsion"
 - **THEN** no arrow and no separate lemma are shown
