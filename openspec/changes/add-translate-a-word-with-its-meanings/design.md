@@ -98,7 +98,7 @@ The trial's prompt, adapted. It is pure and has no AWS imports.
   - gets `addToRolePolicy(new PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: [modelArn] }))`. Converse needs `bedrock:InvokeModel`, and the only resource is the parameter's token, with no wildcard.
 - Two routes are added on `browseIntegration`: `GET` and `POST` on `/trajectories/{id}/words/{wordId}/translation`. They get the default JWT authorizer.
 - Only new properties are added to existing resources (an IAM policy statement, an env var, an SSM parameter of the type CloudFormation already resolves for the certificate ARN, and routes). There is no new resource type.
-- Why the browse Lambda: it already serves `/trajectories/{id}/words/{wordId}/…` and parses an encoded word id. The other choice, the uploads Lambda, already has 30 s but serves one write route with a binary body, and mixing them blurs that handler. The cost is that the browse routes also get the 30-second timeout and the Bedrock grant, which the proposal says the owner accepts. See the open question on which Lambda "the existing API Lambda" means.
+- Why the browse Lambda: it already serves `/trajectories/{id}/words/{wordId}/…` and parses an encoded word id. The other choice, the uploads Lambda, already has 30 s but serves one write route with a binary body, and mixing them blurs that handler. The cost is that the browse routes also get the 30-second timeout and the Bedrock grant, which the proposal says the owner accepts. The owner confirmed the browse Lambda as "the existing API Lambda". The proposal's "current 30-second timeout" describes the uploads Lambda; the browse Lambda's timeout is raised from 10 to 30 s here, which meets the spec's "above 20 and at most 30 seconds".
 
 ### `infra/test/**` (new tests)
 
@@ -142,7 +142,8 @@ The model's id and the token counts are stored but not returned: no spec asks th
 ## Decisions that need an ADR
 
 - **How a translation is stored: one row per trajectory word, with JSONB meanings and sentence links.** Options considered: child tables for meanings and sentence links, or JSONB columns. JSONB was chosen because a translation is written once and read whole, and the Data API inserts one row more simply than many. Bulk translation and practice will build on this table.
-- **The prompt is parametrised by language pair and the hint is optional, which departs from the trialled prompt.** ADR 0008 says any prompt change is trialled first. Options considered: rerun `evals/enrichment` with the adapted prompt (which would change `evals/`, out of scope), or accept the owner's manual acceptance on the test environment as the check for this change. The second is assumed here; see the open questions.
+- **The prompt is parametrised by language pair and the hint is optional, which departs from the trialled prompt.** ADR 0008 says any prompt change is trialled first. Options considered: rerun `evals/enrichment` with the adapted prompt (which would change `evals/`, out of scope), or accept the owner's manual acceptance on the test environment as the check for this change. The owner chose manual acceptance: no re-run of `evals/enrichment` is needed. The ADR records this exception to ADR 0008's "any change of prompt is trialled first" and the three changes it covers (languages parametrised, hint optional, general grammar line).
+- **The translation routes are served by the browse Lambda (`app/api/src/handlers/browse.ts`), whose timeout rises from 10 to 30 s and which gets the Bedrock grant.** Options considered: the browse Lambda, or the uploads Lambda (already 30 s). The owner chose the browse Lambda.
 
 ## Risks
 
@@ -150,11 +151,10 @@ The model's id and the token counts are stored but not returned: no spec asks th
 - **Prompt injection through book sentences.** The sentences go only in the user message as JSON data, the system prompt says they are data, and the answer must pass strict schema and coverage checks before anything is stored. The model's text is never run, only shown as text by React.
 - **Two requests both pay for a call.** Possible in a race. Only one row is stored (primary key plus `ON CONFLICT DO NOTHING`), and the loser returns that row. The cost is at most one extra call; the button guard makes this rare from one browser.
 - **Cost.** Each successful translation costs one call. Stored rows stop repeated calls, failed answers are logged with their tokens, and the existing stage throttle (20 rps) still applies.
-- **The browse routes get a 30-second timeout and Bedrock permission.** Accepted in the proposal. The grant is limited to one ARN.
+- **The browse routes get a 30-second timeout and Bedrock permission.** Accepted in the proposal, and the owner confirmed the browse Lambda. The grant is limited to one ARN.
 - **Lookup ids drift from the stored sentence links.** Lookups are never changed or removed by uploads (vocab-import spec), so a stored `lookupId` stays valid. New lookups simply have no link.
 - **A retired model fails every translation** (ADR 0008). The user sees "Translation failed. Try again.", and nothing bad is stored.
 
 ## Open questions
 
-- **Which Lambda is "the existing API Lambda"?** The app has one Lambda per route group. The proposal says it has "a current 30-second timeout", which only the uploads Lambda has. This design uses the browse Lambda, which serves the same `/words/{wordId}/…` path family, and raises its timeout from 10 to 30 s. The other choice is the uploads Lambda, which needs no timeout change. Please confirm the browse Lambda, or name the other.
-- **Is the owner's manual acceptance enough given ADR 0008's "any change of prompt is trialled first"?** The design changes the trialled prompt in three ways: the languages are parametrised, the hint is optional, and the grammar line is general. `evals/` is out of scope for this change, so a re-trial would be a separate change.
+None.
