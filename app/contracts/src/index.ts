@@ -39,3 +39,14 @@ export {
   WordSort,
   WordsQuery,
 } from "./browse.ts";
+// Translating a word (change add-translate-a-word-with-its-meanings).
+export {
+  SentenceMeaning,
+  TRANSLATION_MAX_MEANINGS,
+  TRANSLATION_MAX_SENTENCES,
+  TRANSLATION_MESSAGES,
+  TRANSLATION_TIMEOUT_MS,
+  TranslationMeaning,
+  WordTranslation,
+  WordTranslationResponse,
+} from "./enrichment.ts";
