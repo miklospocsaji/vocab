@@ -20,14 +20,13 @@ interface Client {
 type Translator = { client: Client; modelArn: string };
 type Request = { routeKey: string; rawPath: string; rawQueryString: string; id?: string };
 
-// The handler's fourth argument is added by this task; the cast lets the test compile before it.
-const browse = (
+// A function with fewer parameters is assignable, so this compiles before and after the fourth argument exists.
+const browse: (
   db: Db,
   caller: { sub: string },
   request: Request,
   translator?: Translator,
-): Promise<BrowseResult> =>
-  Reflect.apply(handleBrowse, undefined, [db, caller, request, translator]) as Promise<BrowseResult>;
+) => Promise<BrowseResult> = handleBrowse;
 
 let pglite: PGlite;
 let db: Db;
