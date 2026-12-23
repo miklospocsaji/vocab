@@ -145,14 +145,18 @@ describe("Trajectory translation display", () => {
     await open("Colon", translation("Colon", "colon"));
     await expectSentenceMarks();
     expect(screen.queryByText(/colon\s*→|→\s*colon/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^colon$/)).not.toBeInTheDocument();
+    expect(
+      screen.queryAllByText(/^colon$/i).filter((e) => e.tagName !== "BUTTON"),
+    ).toHaveLength(0);
   });
 
   it("Scenario: Same lemma is not repeated", async () => {
     await open("propulsion", translation("propulsion", "propulsion"));
     await expectSentenceMarks();
     expect(screen.queryByText(/propulsion\s*→|→\s*propulsion/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^propulsion$/)).not.toBeInTheDocument();
+    expect(
+      screen.queryAllByText(/^propulsion$/).filter((e) => e.tagName !== "BUTTON"),
+    ).toHaveLength(0);
   });
 
   it("Scenario: Meanings are numbered in stored order", async () => {
