@@ -271,6 +271,7 @@ export function TrajectoryPage(): ReactNode {
                             {open.kind === "error" && <p role="alert">{open.message}</p>}
                             {open.kind === "ok" && translations[w.id] !== undefined && (
                               <TranslationPanel
+                                word={w.word}
                                 state={translations[w.id] as TranslationState}
                                 onTranslate={() => {
                                   translate(w.id);
@@ -279,15 +280,23 @@ export function TrajectoryPage(): ReactNode {
                             )}
                             {open.kind === "ok" && (
                               <ul style={{ paddingLeft: 16, margin: 0 }}>
-                                {open.lookups.map((l) => (
+                                {open.lookups.map((l) => {
+                                  const tState = translations[w.id];
+                                  const link =
+                                    tState?.kind === "done"
+                                      ? tState.translation.sentences.find((x) => x.lookupId === l.id)
+                                      : undefined;
+                                  return (
                                   <li key={l.id} style={{ marginBottom: 8 }}>
                                     <div style={wrap}>{l.sentence ?? "No sentence stored"}</div>
+                                    {link !== undefined && <div style={wrap}>{`${String(link.meaning)}. ${link.translation}`}</div>}
                                     <div>
                                       <span style={wrap}>{l.bookTitle ?? ""}</span>{" "}
                                       <span>{l.lookedUpAt === null ? "" : formatDateTime(l.lookedUpAt)}</span>
                                     </div>
                                   </li>
-                                ))}
+                                  );
+                                })}
                               </ul>
                             )}
                           </td>

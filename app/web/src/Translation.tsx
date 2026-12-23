@@ -11,9 +11,11 @@ export type TranslationState =
 const wrap = { overflowWrap: "anywhere" } as const;
 
 export function TranslationPanel({
+  word,
   state,
   onTranslate,
 }: {
+  word: string | null;
   state: TranslationState;
   onTranslate: () => void;
 }): ReactNode {
@@ -29,13 +31,18 @@ export function TranslationPanel({
   }
   if (state.kind === "done") {
     return (
-      <ol style={{ paddingLeft: 24 }}>
-        {state.translation.meanings.map((m, i) => (
-          <li key={i} style={wrap}>
-            {`${m.partOfSpeech} ${m.translations.join(", ")}${m.hint === null ? "" : ` (${m.hint})`}`}
-          </li>
-        ))}
-      </ol>
+      <div style={wrap}>
+        {word !== null && word.toLowerCase() !== state.translation.lemma.toLowerCase() && (
+          <p>{`${word} → ${state.translation.lemma}`}</p>
+        )}
+        <ol style={{ paddingLeft: 0, listStyle: "none" }}>
+          {state.translation.meanings.map((m, i) => (
+            <li key={i} style={wrap}>
+              {`${String(i + 1)}. ${m.partOfSpeech} ${m.translations.join(", ")}${m.hint === null ? "" : ` (${m.hint})`}`}
+            </li>
+          ))}
+        </ol>
+      </div>
     );
   }
   return (

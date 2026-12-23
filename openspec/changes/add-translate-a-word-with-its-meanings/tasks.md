@@ -16,6 +16,6 @@
 - [x] 1.5 Add Translate button and its states to the trajectory page
   - files: app/web/src/api.ts, app/web/src/Translation.tsx, app/web/src/TrajectoryPage.tsx
   - tests: app/web/test/TrajectoryTranslate.test.tsx
-- [ ] 1.6 Show the translation with its meanings and sentences
+- [x] 1.6 Show the translation with its meanings and sentences
   - files: app/web/src/Translation.tsx, app/web/src/TrajectoryPage.tsx
   - tests: app/web/test/TrajectoryTranslation.test.tsx
