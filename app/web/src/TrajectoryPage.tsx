@@ -11,7 +11,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { Upload } from "./Upload.tsx";
-import { getTrajectory, listWordLookups, listWords } from "./api.ts";
+import { getTrajectory, getWordTranslation, listWordLookups, listWords, translateWord } from "./api.ts";
+import { TranslationPanel, type TranslationState } from "./Translation.tsx";
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
@@ -46,6 +47,7 @@ export function TrajectoryPage(): ReactNode {
   const [refresh, setRefresh] = useState(0);
   const [words, setWords] = useState<Words>({ kind: "loading" });
   const [opened, setOpened] = useState<Record<string, Opened>>({});
+  const [translations, setTranslations] = useState<Record<string, TranslationState>>({});
   const hasWords = state.kind === "ok" && state.detail.wordCount > 0;
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export function TrajectoryPage(): ReactNode {
       const result = await listWords(token, trajectoryId, { book, sort, page: Number(pageParam) });
       if (flag.cancelled) return;
       setOpened({});
+      setTranslations({});
       setWords(result.ok ? { kind: "ok", page: result.value } : { kind: "error", message: result.message });
     })();
     return () => {
@@ -68,9 +71,27 @@ export function TrajectoryPage(): ReactNode {
   const toggle = (wordId: string): void => {
     if (opened[wordId] !== undefined) {
       setOpened((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== wordId)));
+      setTranslations((t) => Object.fromEntries(Object.entries(t).filter(([k]) => k !== wordId)));
       return;
     }
     setOpened((o) => ({ ...o, [wordId]: { kind: "loading" } }));
+    setTranslations((t) => ({ ...t, [wordId]: { kind: "loading" } }));
+    void (async () => {
+      const token = await auth.getAccessToken();
+      if (token === null) return;
+      const result = await getWordTranslation(token, trajectoryId, wordId);
+      setTranslations((t) =>
+        t[wordId] === undefined
+          ? t
+          : {
+              ...t,
+              [wordId]:
+                result.ok && result.value.translation !== null
+                  ? { kind: "done", translation: result.value.translation }
+                  : { kind: "none" },
+            },
+      );
+    })();
     void (async () => {
       const token = await auth.getAccessToken();
       if (token === null) return;
@@ -81,6 +102,26 @@ export function TrajectoryPage(): ReactNode {
           : {
               ...o,
               [wordId]: result.ok ? { kind: "ok", lookups: result.value.lookups } : { kind: "error", message: result.message },
+            },
+      );
+    })();
+  };
+
+  const translate = (wordId: string): void => {
+    if (translations[wordId]?.kind === "translating") return;
+    setTranslations((t) => ({ ...t, [wordId]: { kind: "translating" } }));
+    void (async () => {
+      const token = await auth.getAccessToken();
+      const result = token === null ? undefined : await translateWord(token, trajectoryId, wordId);
+      setTranslations((t) =>
+        t[wordId] === undefined
+          ? t
+          : {
+              ...t,
+              [wordId]:
+                result?.ok === true && result.value.translation !== null
+                  ? { kind: "done", translation: result.value.translation }
+                  : { kind: "failed" },
             },
       );
     })();
@@ -228,6 +269,14 @@ export function TrajectoryPage(): ReactNode {
                           <td colSpan={4}>
                             {open.kind === "loading" && <p>Loading…</p>}
                             {open.kind === "error" && <p role="alert">{open.message}</p>}
+                            {open.kind === "ok" && translations[w.id] !== undefined && (
+                              <TranslationPanel
+                                state={translations[w.id] as TranslationState}
+                                onTranslate={() => {
+                                  translate(w.id);
+                                }}
+                              />
+                            )}
                             {open.kind === "ok" && (
                               <ul style={{ paddingLeft: 16, margin: 0 }}>
                                 {open.lookups.map((l) => (

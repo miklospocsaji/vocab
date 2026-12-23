@@ -13,7 +13,7 @@
 - [x] 1.4 Add the translation routes, timeout and Bedrock grant to the app stack
   - files: infra/src/app/api.ts, infra/src/app-stack.ts
   - tests: infra/test/translation-routes.test.ts
-- [ ] 1.5 Add Translate button and its states to the trajectory page
+- [x] 1.5 Add Translate button and its states to the trajectory page
   - files: app/web/src/api.ts, app/web/src/Translation.tsx, app/web/src/TrajectoryPage.tsx
   - tests: app/web/test/TrajectoryTranslate.test.tsx
 - [ ] 1.6 Show the translation with its meanings and sentences
