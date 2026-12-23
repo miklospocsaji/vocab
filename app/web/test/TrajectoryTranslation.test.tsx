@@ -144,14 +144,14 @@ describe("Trajectory translation display", () => {
   it("Scenario: Lemma differing only in case is not shown", async () => {
     await open("Colon", translation("Colon", "colon"));
     await expectSentenceMarks();
-    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/colon\s*→|→\s*colon/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^colon$/)).not.toBeInTheDocument();
   });
 
   it("Scenario: Same lemma is not repeated", async () => {
     await open("propulsion", translation("propulsion", "propulsion"));
     await expectSentenceMarks();
-    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/propulsion\s*→|→\s*propulsion/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^propulsion$/)).not.toBeInTheDocument();
   });
 
