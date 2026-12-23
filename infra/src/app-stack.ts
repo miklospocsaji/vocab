@@ -58,6 +58,7 @@ export class AppStack extends Stack {
       database,
       commit: props.commit,
       auth,
+      environmentName: props.environmentName,
     });
     new Migrations(this, "Migrations", {
       database,

@@ -5,6 +5,7 @@ import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations
 import { Certificate } from "aws-cdk-lib/aws-certificatemanager";
 import { AaaaRecord, ARecord, RecordTarget, type IHostedZone } from "aws-cdk-lib/aws-route53";
 import { ApiGatewayv2DomainProperties } from "aws-cdk-lib/aws-route53-targets";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import { nodeFunction } from "../lambda.ts";
@@ -20,6 +21,7 @@ export interface ApiProps {
   readonly zone: IHostedZone;
   readonly database: DatabaseAccess;
   readonly commit: string;
+  readonly environmentName: string;
   readonly auth: { readonly issuerUrl: string; readonly clientId: string; readonly userInfoUrl: string };
 }
 
@@ -99,18 +101,26 @@ export class Api extends Construct {
       integration: new HttpLambdaIntegration("Uploads", uploads),
     });
 
+    const modelArn = StringParameter.valueForStringParameter(this, parameters.translationModelArn(props.environmentName));
     const browse = nodeFunction(this, "BrowseFunction", {
       entry: "app/api/src/handlers/browse.ts",
       description: "GET /trajectories/{id}, its words and a word's lookups: browses a trajectory",
-      environment: { ...props.database.environment },
+      environment: { ...props.database.environment, TRANSLATION_MODEL_ARN: modelArn },
+      timeout: Duration.seconds(30),
     });
     props.database.grant(browse);
+    browse.addToRolePolicy(new PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: [modelArn] }));
     const browseIntegration = new HttpLambdaIntegration("Browse", browse);
     api.addRoutes({ path: "/trajectories/{id}", methods: [HttpMethod.GET], integration: browseIntegration });
     api.addRoutes({ path: "/trajectories/{id}/words", methods: [HttpMethod.GET], integration: browseIntegration });
     api.addRoutes({
       path: "/trajectories/{id}/words/{wordId}/lookups",
       methods: [HttpMethod.GET],
+      integration: browseIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/words/{wordId}/translation",
+      methods: [HttpMethod.GET, HttpMethod.POST],
       integration: browseIntegration,
     });
 

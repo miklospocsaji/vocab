@@ -10,7 +10,7 @@
 - [x] 1.3 Add the translation routes to the browse handler
   - files: app/api/src/handlers/browse.ts
   - tests: app/api/test/translation-handler.test.ts
-- [ ] 1.4 Add the translation routes, timeout and Bedrock grant to the app stack
+- [x] 1.4 Add the translation routes, timeout and Bedrock grant to the app stack
   - files: infra/src/app/api.ts, infra/src/app-stack.ts
   - tests: infra/test/translation-routes.test.ts
 - [ ] 1.5 Add Translate button and its states to the trajectory page
