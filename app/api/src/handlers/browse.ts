@@ -1,6 +1,8 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import {
   BROWSE_MESSAGES,
+  TRANSLATION_MESSAGES,
+  WordTranslationResponse,
   TrajectoryDetailResponse,
   WORDS_PAGE_SIZE,
   WordLookupsQuery,
@@ -12,6 +14,14 @@ import { countWords, getTrajectoryDetail, listWordLookups, listWords } from "../
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
 import { getOwnTrajectory } from "../uploads.ts";
+import { callModel, createBedrockClient } from "../translation/translate.ts";
+import type { ConverseClient } from "../translation/translate.ts";
+import { findWord, getTranslation, insertTranslation, listSentencesToSend } from "../translation/store.ts";
+
+export interface Translator {
+  readonly client: ConverseClient;
+  readonly modelArn: string;
+}
 
 // Browse routes (change add-browse-a-trajectory-s-words).
 
@@ -36,6 +46,7 @@ export async function handleBrowse(
   db: Db,
   caller: { sub: string },
   request: { routeKey: string; rawPath: string; rawQueryString: string; id?: string },
+  translator?: Translator,
 ): Promise<BrowseResult> {
   try {
     const { id } = request;
@@ -75,6 +86,61 @@ export async function handleBrowse(
       if (lookups === undefined) return error(404, BROWSE_MESSAGES.wordNotFound);
       return json(200, WordLookupsResponse.parse({ lookups }));
     }
+    if (
+      request.routeKey === "GET /trajectories/{id}/words/{wordId}/translation" ||
+      request.routeKey === "POST /trajectories/{id}/words/{wordId}/translation"
+    ) {
+      const match = /\/words\/([^/]+)\/translation$/.exec(request.rawPath);
+      if (match?.[1] === undefined) return error(404, TRANSLATION_MESSAGES.wordNotFound);
+      let wordId: string;
+      try {
+        wordId = decodeURIComponent(match[1]);
+      } catch {
+        return error(404, TRANSLATION_MESSAGES.wordNotFound);
+      }
+      const word = await findWord(db, trajectory.id, wordId);
+      if (word === undefined) return error(404, TRANSLATION_MESSAGES.wordNotFound);
+      const stored = await getTranslation(db, trajectory.id, wordId);
+      if (request.routeKey.startsWith("GET ")) {
+        return json(200, WordTranslationResponse.parse({ translation: stored ?? null }));
+      }
+      if (stored !== undefined) return json(200, WordTranslationResponse.parse({ translation: stored }));
+      if (translator === undefined) {
+        console.error("TRANSLATION_MODEL_ARN is not set");
+        return error(500, "internal error");
+      }
+      const sent = await listSentencesToSend(db, trajectory.id, wordId);
+      const result = await callModel(
+        translator.client,
+        translator.modelArn,
+        trajectory.foreignLanguage,
+        trajectory.ownLanguage,
+        word.word ?? "",
+        sent.map((s) => s.sentence),
+      );
+      if ("kind" in result) {
+        return result.kind === "timeout"
+          ? error(504, TRANSLATION_MESSAGES.timedOut)
+          : error(502, TRANSLATION_MESSAGES.failed);
+      }
+      const { answer } = result;
+      const inserted = await insertTranslation(db, {
+        trajectoryId: trajectory.id,
+        wordId,
+        lemma: answer.lemma,
+        meanings: answer.meanings,
+        sentences: answer.sentences.map((a, i) => ({
+          lookupId: sent[i]?.lookupId ?? "",
+          meaning: a.meaning,
+          translation: a.translation,
+        })),
+        modelId: translator.modelArn,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+      });
+      const final = inserted ?? (await getTranslation(db, trajectory.id, wordId));
+      return json(200, WordTranslationResponse.parse({ translation: final ?? null }));
+    }
     return error(404, BROWSE_MESSAGES.trajectoryNotFound);
   } catch (cause) {
     console.error("Unexpected error", cause);
@@ -84,6 +150,7 @@ export async function handleBrowse(
 
 // Built once per container, on the first request.
 let db: Db | undefined;
+let translatorInstance: Translator | undefined;
 
 export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<BrowseResult> {
   db ??= createDataApiDb(dataApiConfigFromEnv(process.env));
@@ -96,5 +163,9 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
   };
   const id = event.pathParameters?.["id"];
   if (id !== undefined) request.id = id;
-  return handleBrowse(db, { sub }, request);
+  const modelArn = process.env["TRANSLATION_MODEL_ARN"];
+  if (translatorInstance === undefined && modelArn !== undefined && modelArn !== "") {
+    translatorInstance = { client: createBedrockClient(), modelArn };
+  }
+  return handleBrowse(db, { sub }, request, translatorInstance);
 }

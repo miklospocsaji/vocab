@@ -7,7 +7,7 @@
 - [x] 1.2 Add the translation prompt, model call and store
   - files: app/api/src/translation/prompt.ts, app/api/src/translation/translate.ts, app/api/src/translation/store.ts
   - tests: app/api/test/translation-lib.test.ts
-- [ ] 1.3 Add the translation routes to the browse handler
+- [x] 1.3 Add the translation routes to the browse handler
   - files: app/api/src/handlers/browse.ts
   - tests: app/api/test/translation-handler.test.ts
 - [ ] 1.4 Add the translation routes, timeout and Bedrock grant to the app stack
