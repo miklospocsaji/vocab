@@ -6,6 +6,7 @@ import { createTrajectoryBooks } from "./0004-create-trajectory-books.ts";
 import { createTrajectoryWords } from "./0005-create-trajectory-words.ts";
 import { createTrajectoryLookups } from "./0006-create-trajectory-lookups.ts";
 import { indexTrajectoryWordsAndLookups } from "./0007-index-trajectory-words-and-lookups.ts";
+import { createWordTranslations } from "./0008-create-word-translations.ts";
 
 /**
  * Every migration, in the order they apply (ADR 0007). Append only: never edit, reorder or
@@ -20,4 +21,5 @@ export const migrations: readonly Migration[] = [
   createTrajectoryWords,
   createTrajectoryLookups,
   indexTrajectoryWordsAndLookups,
+  createWordTranslations,
 ];

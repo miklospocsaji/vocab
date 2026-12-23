@@ -9,6 +9,7 @@ import {
   TrajectoryDetailResponse,
   WordLookupsResponse,
   WordPageResponse,
+  WordTranslationResponse,
   type CreateTrajectoryRequest,
 } from "@vocab/contracts";
 
@@ -94,6 +95,30 @@ export function listWordLookups(
     `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/lookups${qs === "" ? "" : `?${qs}`}`,
     undefined,
     (j) => WordLookupsResponse.parse(j),
+  );
+}
+
+export function getWordTranslation(
+  token: string,
+  id: string,
+  wordId: string,
+): Promise<ApiResult<WordTranslationResponse>> {
+  return call(
+    token,
+    "GET",
+    `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/translation`,
+    undefined,
+    (j) => WordTranslationResponse.parse(j),
+  );
+}
+
+export function translateWord(token: string, id: string, wordId: string): Promise<ApiResult<WordTranslationResponse>> {
+  return call(
+    token,
+    "POST",
+    `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/translation`,
+    undefined,
+    (j) => WordTranslationResponse.parse(j),
   );
 }
 

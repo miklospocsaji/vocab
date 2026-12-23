@@ -1,0 +1,21 @@
+# Tasks
+
+- [x] 1.1 Add the word_translations migration
+  - scenarios: Translations table comes from a new migration; Database rejects a second translation of a word; Deleting a trajectory deletes its translations
+  - files: app/api/src/migrations/0008-create-word-translations.ts, app/api/src/migrations/index.ts
+  - tests: app/api/test/translations-migration.test.ts
+- [x] 1.2 Add the translation prompt, model call and store
+  - files: app/api/src/translation/prompt.ts, app/api/src/translation/translate.ts, app/api/src/translation/store.ts
+  - tests: app/api/test/translation-lib.test.ts
+- [x] 1.3 Add the translation routes to the browse handler
+  - files: app/api/src/handlers/browse.ts
+  - tests: app/api/test/translation-handler.test.ts
+- [x] 1.4 Add the translation routes, timeout and Bedrock grant to the app stack
+  - files: infra/src/app/api.ts, infra/src/app-stack.ts
+  - tests: infra/test/translation-routes.test.ts
+- [x] 1.5 Add Translate button and its states to the trajectory page
+  - files: app/web/src/api.ts, app/web/src/Translation.tsx, app/web/src/TrajectoryPage.tsx
+  - tests: app/web/test/TrajectoryTranslate.test.tsx
+- [x] 1.6 Show the translation with its meanings and sentences
+  - files: app/web/src/Translation.tsx, app/web/src/TrajectoryPage.tsx
+  - tests: app/web/test/TrajectoryTranslation.test.tsx
