@@ -20,7 +20,7 @@ A new migration SHALL store translation runs. Each run belongs to a trajectory a
 - **THEN** the run holds 4 words, and the fifth word is not translated by it
 
 ### Requirement: Run routes start and read a trajectory's translation run
-`POST /trajectories/{id}/translation-run` SHALL start a run of the caller's words: those without a translation, all words, or selected word ids. The first two follow an optional book filter across all pages. It SHALL record the run, queue its words with no model call, and answer 201 with the run. `GET` on that path SHALL return the latest run, or none. Responses SHALL validate against contracts in `app/contracts`.
+`POST /trajectories/{id}/translation-run` SHALL start a run of the caller's words: those without a translation, all words, or selected word ids. The first two follow an optional book filter across all pages. It SHALL record the run, queue its words with no model call, and answer 201 with the run. `GET` on that path SHALL return the latest run, or none. Responses SHALL validate against contracts in `app/contracts`. A selection SHALL hold at most 2,000 word ids.
 
 #### Scenario: Translate missing starts a run of the untranslated words
 - **WHEN** a test-created `vocab.db` with 4 words was uploaded into the caller's `en` → `hu` trajectory, one word is translated, and the caller starts a run of the missing words
@@ -41,6 +41,14 @@ A new migration SHALL store translation runs. Each run belongs to a trajectory a
 #### Scenario: Selected words are run whether or not they are translated
 - **WHEN** the caller starts a run of two selected word ids, one with a translation and one without
 - **THEN** the run holds exactly those two words
+
+#### Scenario: Selection of 2,000 words is accepted
+- **WHEN** the caller starts a run of 2,000 selected word ids of a trajectory holding them
+- **THEN** the response is 201 with a run of 2,000 words
+
+#### Scenario: Selection over 2,000 words gets 400
+- **WHEN** the caller starts a run of 2,001 selected word ids
+- **THEN** the response is 400 with a message, and no run is created and nothing is queued
 
 #### Scenario: Start for 2,000 words answers in time
 - **WHEN** a trajectory holds 2,000 words without a translation and the caller starts a run of the missing words
@@ -71,7 +79,7 @@ A new migration SHALL store translation runs. Each run belongs to a trajectory a
 - **THEN** `GET /trajectories/{id}/translation-run` and `POST /trajectories/{id}/translation-run` exist and each uses the JWT authorizer
 
 ### Requirement: A worker translates each queued word
-A worker SHALL translate each queued word with the single-word translation's sentence selection, prompt, answer checks, model call and storage, one model call per try. A failed try SHALL be repeated, at most 3 tries in all, after which the word counts as failed. A throttled call SHALL be tried again later. A failed word SHALL NOT stop the run. A run SHALL end when each of its words is translated or failed.
+A worker SHALL translate each queued word with the single-word translation's sentence selection, prompt, answer checks, model call and storage, one model call per try. A failed try SHALL be repeated, at most 3 tries in all, after which the word counts as failed. A throttled call SHALL be tried again later and SHALL NOT count as a try. A failed word SHALL NOT stop the run. A run SHALL end when each of its words is translated or failed.
 
 #### Scenario: Run translates every queued word
 - **WHEN** a run of the 3 missing words of a 4-word trajectory is processed and the stand-in client answers valid translations
@@ -89,12 +97,16 @@ A worker SHALL translate each queued word with the single-word translation's sen
 - **WHEN** the stand-in client throttles the first call for a word and answers a valid translation later
 - **THEN** the word is translated and the run does not count it as failed
 
+#### Scenario: Throttled calls do not use up the tries
+- **WHEN** the stand-in client throttles the first 3 calls for a word, then fails the next 2 calls and answers a valid translation on the call after them
+- **THEN** the word is translated and the run does not count it as failed
+
 #### Scenario: Failed word without a translation stays missing
 - **WHEN** a run ended with a word failed that had no translation, and the caller starts a run of the missing words
 - **THEN** that word is in the new run
 
 ### Requirement: Every word counts once and every run ends
-A word SHALL count once in its run. A redelivered word already translated or failed in its run SHALL make no model call. A word moved to the dead-letter queue, or left unfinished by a crashed worker for more than 15 minutes, SHALL count as failed, so the run ends and a new run can start. A queued word whose trajectory was deleted SHALL be dropped with no model call.
+A word SHALL count once in its run. A redelivered word already translated or failed in its run SHALL make no model call. A word moved to the dead-letter queue, or unfinished in a run that made no progress for 15 minutes, SHALL count as failed, so the run ends and a new run can start. A queued word whose trajectory was deleted SHALL be dropped with no model call.
 
 #### Scenario: Redelivered finished word makes no model call
 - **WHEN** a word's message is delivered again after the word was translated in its run
@@ -113,7 +125,7 @@ A word SHALL count once in its run. A redelivered word already translated or fai
 - **THEN** the model is not called for them and nothing is stored
 
 ### Requirement: A word can be translated again
-`POST /trajectories/{id}/words/{wordId}/translation` with a request to translate again SHALL translate the word anew and replace its stored translation completely, using its 10 newest sentences at that time. The old translation SHALL stay stored until the new one is, and a failed new translation SHALL leave it unchanged. Without that request the route SHALL return the stored translation as before. Runs SHALL replace translations the same way.
+`POST /trajectories/{id}/words/{wordId}/translation` with a request to translate again SHALL translate the word anew and replace its stored translation completely, using its 10 newest sentences at that time. The old translation SHALL stay stored until the new one is, and a failed new translation SHALL leave it unchanged. Without it the route SHALL answer as before. Runs SHALL replace translations the same way. Of two new translations of a word, the last stored SHALL win.
 
 #### Scenario: Translate again replaces the stored translation
 - **WHEN** a caller requests a word with a stored translation to be translated again and the stand-in client answers a different valid translation
@@ -134,6 +146,10 @@ A word SHALL count once in its run. A redelivered word already translated or fai
 #### Scenario: Request without translate again returns the stored translation
 - **WHEN** a caller posts a translation request without asking to translate again for a word that has a translation
 - **THEN** the response holds the stored translation and the model is not called
+
+#### Scenario: Last stored translation wins
+- **WHEN** a word is translated again by a request and by a run at the same time, and the run's translation is stored after the request's
+- **THEN** the word holds exactly one translation, the run's
 
 #### Scenario: Another user's word cannot be translated again
 - **WHEN** a second user requests a word of the first user's trajectory to be translated again

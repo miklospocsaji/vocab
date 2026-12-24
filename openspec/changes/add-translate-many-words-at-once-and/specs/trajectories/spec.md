@@ -63,7 +63,7 @@ The trajectory page SHALL offer "Translate missing", "Translate all" and "Transl
 - **THEN** "Translate missing" and "Translate selected" are disabled, and "Translate all" is enabled
 
 ### Requirement: Web app shows a run's progress and result
-While the trajectory's latest run is unfinished, the page SHALL show "Translating: <done> of <total>, <failed> failed", where done counts translated and failed words. It SHALL refresh this without a reload, requesting it at most every 3 seconds, and disable the three actions. After the run, the page SHALL show "<n> translated, <m> failed", also after a reload, and refresh the translated counts. Browsing, uploading and translating one word SHALL keep working.
+While the trajectory's latest run is unfinished, the page SHALL show "Translating: <done> of <total>, <failed> failed", where done counts translated and failed words. It SHALL refresh this without a reload, sending at most one run request every 3 seconds, and disable the three actions. After the run, the page SHALL show "<n> translated, <m> failed", also after a reload, and refresh the translated counts. Browsing, uploading and translating one word SHALL keep working.
 
 #### Scenario: Progress is shown while a run runs
 - **WHEN** a signed-in user opens a trajectory's page and the latest run is unfinished with 640 words, 118 translated and 2 failed
