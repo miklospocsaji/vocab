@@ -17,9 +17,11 @@ Every run ends in one of three ways:
 
 ### `app/api/src/migrations`
 
-Each migration is one SQL statement (`migrate.ts`), so the new storage is **two new migration files**, appended to `migrations/index.ts`. Earlier files do not change. Splitting is the established pattern (0004–0007). The spec's "a new migration" is read as "new migration files, none edited".
+The runner runs each migration as one `Db.query` call (`migrate.ts`: "One SQL statement"), so the new storage is **one new migration file**, `0009-create-translation-runs`, whose `sql` is a single `DO $migration$ BEGIN … END $migration$` block, as in migration 0007. It is appended to `migrations/index.ts`; earlier files do not change. This matches the spec's "a new migration" exactly (owner decision, revision 1).
 
-- `0009-create-translation-runs`:
+The block runs three statements in order:
+
+- the runs table:
   ```sql
   CREATE TABLE app.translation_runs (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -29,12 +31,16 @@ Each migration is one SQL statement (`migrate.ts`), so the new storage is **two 
     word_count integer NOT NULL CHECK (word_count > 0),
     started_at timestamptz NOT NULL DEFAULT now(),
     progressed_at timestamptz NOT NULL DEFAULT now(),
-    ended_at timestamptz,
-    EXCLUDE USING btree (trajectory_id WITH =) WHERE (ended_at IS NULL)
-  )
+    ended_at timestamptz
+  );
   ```
-  The exclusion constraint is the database's "at most one unfinished run per trajectory". It is inline because a partial unique index would need a third statement.
-- `0010-create-translation-run-words`:
+- the database's "at most one unfinished run per trajectory":
+  ```sql
+  CREATE UNIQUE INDEX translation_runs_one_unfinished_idx
+    ON app.translation_runs (trajectory_id) WHERE ended_at IS NULL;
+  ```
+  The earlier design used an inline `EXCLUDE USING btree` constraint only to avoid a separate statement. With a `DO` block that reason is gone, and a partial unique index is the plainer, more familiar form of the same rule (and also indexes the "unfinished run of this trajectory" lookup). A violation is SQLSTATE `23505`.
+- the run words table:
   ```sql
   CREATE TABLE app.translation_run_words (
     run_id uuid NOT NULL REFERENCES app.translation_runs (id) ON DELETE CASCADE,
@@ -46,7 +52,7 @@ Each migration is one SQL statement (`migrate.ts`), so the new storage is **two 
     PRIMARY KEY (run_id, word_kindle_id),
     FOREIGN KEY (trajectory_id, word_kindle_id)
       REFERENCES app.trajectory_words (trajectory_id, kindle_id) ON DELETE CASCADE
-  )
+  );
   ```
   The primary key makes a word count once per run. Deleting a trajectory cascades through both foreign keys, so it deletes runs and run words. `app.word_translations` does not change, and its primary key keeps "at most one translation per word". `had_translation` is recorded for logs and tests only; the API does not return it.
 
@@ -87,7 +93,7 @@ Each migration is one SQL statement (`migrate.ts`), so the new storage is **two 
      - if the insert added 0 rows, throw so the transaction rolls back, and answer 400 `noWords`;
      - set `word_count`.
 
-     If the exclusion constraint is violated (another start raced), answer 409.
+     If the partial unique index `translation_runs_one_unfinished_idx` is violated (another start raced), answer 409.
   4. After the commit, send `TranslationRunMessage`s with `SendMessageBatchCommand`, 10 per call, at most 10 calls in flight. 2,000 words take 200 small calls, well inside 30 s.
   5. If any batch fails, or returns `Failed` entries, delete the run (the cascade removes its words) and answer 500. Messages already sent are then dropped by the worker, because their run word no longer exists.
 - Book filter semantics are those of the words route: words with at least one lookup in that book. The proposal's 271 words for "Project Hail Mary" equals the words route's total.
@@ -181,7 +187,7 @@ Each migration is one SQL statement (`migrate.ts`), so the new storage is **two 
   - schemas: `StartTranslationRunRequest` (a discriminated union on `scope`, with `wordIds` at most 2,000), `TranslationRun`, `TranslationRunResponse` and `TranslationRunMessage` (the queue body);
   - enum: `TranslationRunScope`;
   - constants: `TRANSLATION_RUN_MAX_SELECTED`, `TRANSLATION_RUN_MAX_TRIES`, `TRANSLATION_RUN_STALE_MS`, `TRANSLATION_RUN_POLL_MS` and `TRANSLATION_RUN_MESSAGES`.
-- **`app/contracts/src/browse.ts`**: `WordEntry` gains `translated: boolean`, and `WordPageResponse` gains `translatedCount`. Both schemas are strict, so **this is a breaking change** to the word-page contract: the API, the web app and every test fixture that builds a `WordEntry` must be updated in this change. The spec requires the new fields.
+- **`app/contracts/src/browse.ts`**: `WordEntry` gains `translated: boolean`, and `WordPageResponse` gains `translatedCount`. Both schemas are strict, so **this is a breaking change** to the word-page contract: the API, the web app and every test fixture that builds a `WordEntry` must be updated in this change. The spec requires the new fields. The owner accepted this and any further breaking contract changes this feature needs (revision 1): the API and the web app change and deploy together.
 - **`app/contracts/src/enrichment.ts`**: new `TranslateWordRequest` (`{ again?: boolean }`). This is additive: existing shapes don't change.
 - **`app/contracts/src/index.ts`**: exports the new names.
 
@@ -200,19 +206,20 @@ Each migration is one SQL statement (`migrate.ts`), so the new storage is **two 
      - (b) a scheduled sweeper (an EventBridge rule, which is a new resource type and not allowed);
      - (c) the worker marks the word failed on its last delivery, and a run with no progress for 15 minutes is closed when it is read (`GET` or `POST`).
    - Chose (c). Option (a) would add Lambda concurrency beyond the 5 per environment. The account has 10 concurrent Lambdas shared by `test` and `prod`.
-   - The cost: a message that reaches the dead-letter queue only through a crash on its last delivery counts as failed after the 15-minute stall, not at once. The dead-letter queue keeps it for diagnosis.
+   - The cost: a message that reaches the dead-letter queue only through a crash on its last delivery counts as failed after the 15-minute stall, not at once. The dead-letter queue keeps it for diagnosis. The owner accepted this cost (revision 1), so there is no event source mapping on the dead-letter queue.
 3. **Translate again replaces the translation in place with an upsert.** Options: delete then insert, or upsert. The upsert keeps the old row visible until the new one commits, and gives "last stored wins" with no locking. Earlier translations are not kept (out of scope).
 
 ## Risks
 
-- **Account limits**: 5 worker Lambdas per environment, with `test` and `prod` running at once, use all 10 concurrent Lambdas and starve the API. Runs are started by hand. Lambda throttles on the event source mapping are retried by the service and don't count a try. This is noted for the owner; it does not change the design.
+- **Account limits**: 5 worker Lambdas per environment, with `test` and `prod` running at once, use all 10 concurrent Lambdas and starve the API. Runs are started by hand, and the owner will avoid running bulk translations in `test` and `prod` at the same time (accepted, revision 1). Lambda throttles on the event source mapping are retried by the service and don't count a try.
 - **Model rate**: 5 concurrent calls of about 5–15 s each stay under 100 requests a minute. Throttles are retried after the 90 s visibility timeout. A word throttled on all 10 deliveries counts as failed, and "Translate missing" can retry it.
 - **Start partly queued**: if a batch send fails, the run is deleted and the API answers 500. Stray messages find no run word and are dropped with no model call.
 - **Concurrent duplicate delivery** of a pending word could make two model calls. The conditional update still counts it once and stores one translation. This is rare: SQS duplicates are uncommon, and the spec only forbids calls for finished words.
 - **Stale rule closes a slow but live run**: it applies only after 15 minutes without a single word finishing. With 5 workers, that means the worker or the queue is down. A late finish of a word already marked failed is ignored, because of the `state = 'pending'` condition.
-- **Breaking `WordEntry` shape**: the API and the web app ship together from one commit, so the risk is only stale fixtures, which `pnpm check` catches.
+- **Breaking `WordEntry` shape** (accepted by the owner): the API and the web app ship together from one commit, so the risk is only stale fixtures, which `pnpm check` catches.
+- **One `DO` block migration**: an error in any of its three statements fails the whole migration, and the runner's transaction leaves no partial tables, as with 0007.
 - **2,000 ids in a selection**: they are passed as one JSON array parameter, within the Data API's request size limit.
 
 ## Open questions
 
-1. A word whose message reaches the dead-letter queue through a crash on its last delivery counts as failed after the 15-minute rule, not at once (decision 2). This keeps each environment at 5 Lambdas. Is that acceptable, or should a second event source mapping drain the dead-letter queue immediately, adding Lambda concurrency beyond 5?
+None.
