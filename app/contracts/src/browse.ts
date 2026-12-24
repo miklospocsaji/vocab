@@ -6,7 +6,8 @@ import { Trajectory } from "./trajectories.ts";
 // (titles, words, stems, sentences) is `null` here too; times are epoch milliseconds as stored,
 // formatted by the web app in the browser's time zone.
 // This file is written by the design of that change; the build uses it as it is and does not
-// edit it. A needed change to these shapes goes back to the design.
+// edit it. A needed change to these shapes goes back to the design. The one exception: a field
+// marked "Interim form" gets the final form it names from the task that finishes it.
 
 /** Words per page of `GET /trajectories/{id}/words`. */
 export const WORDS_PAGE_SIZE = 25;
@@ -102,8 +103,11 @@ export const WordEntry = z.strictObject({
   lastBookTitle: z.string().nullable(),
   /** Number of other books the word was looked up in. */
   otherBookCount: z.number().int().nonnegative(),
-  /** Whether the word has a stored translation (change add-translate-many-words-at-once-and). */
-  translated: z.boolean(),
+  /**
+   * Whether the word has a stored translation (change add-translate-many-words-at-once-and).
+   * Interim form I1 of that change's design; the final form is `z.boolean()`.
+   */
+  translated: z.boolean().optional(),
 });
 export type WordEntry = z.infer<typeof WordEntry>;
 
@@ -115,8 +119,9 @@ export const WordPageResponse = z.strictObject({
   /**
    * How many of the `total` matching words have a stored translation, across all pages
    * (change add-translate-many-words-at-once-and).
+   * Interim form I2 of that change's design; the final form is `z.number().int().nonnegative()`.
    */
-  translatedCount: z.number().int().nonnegative(),
+  translatedCount: z.number().int().nonnegative().optional(),
   page: z.number().int().positive(),
 });
 export type WordPageResponse = z.infer<typeof WordPageResponse>;

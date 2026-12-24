@@ -61,6 +61,7 @@ The block runs three statements in order:
 - `countWords(db, trajectoryId, book)` becomes `countWords(...) → { total, translated }`. A second aggregate counts the matching words that have an `app.word_translations` row (`count(wt.word_kindle_id)` over a `LEFT JOIN`), with the same book filter.
 - `listWords` adds `translated: boolean` per row (`wt.word_kindle_id IS NOT NULL`, from the same left join). Sorting and paging do not change.
 - The handler answers `WordPageResponse` with `translatedCount`.
+- Once these return both fields, the contract gets its final form, with both required (I1 and I2 under "Interim forms").
 
 ### `app/api/src/translation/translate.ts`
 
@@ -187,9 +188,21 @@ The block runs three statements in order:
   - schemas: `StartTranslationRunRequest` (a discriminated union on `scope`, with `wordIds` at most 2,000), `TranslationRun`, `TranslationRunResponse` and `TranslationRunMessage` (the queue body);
   - enum: `TranslationRunScope`;
   - constants: `TRANSLATION_RUN_MAX_SELECTED`, `TRANSLATION_RUN_MAX_TRIES`, `TRANSLATION_RUN_STALE_MS`, `TRANSLATION_RUN_POLL_MS` and `TRANSLATION_RUN_MESSAGES`.
-- **`app/contracts/src/browse.ts`**: `WordEntry` gains `translated: boolean`, and `WordPageResponse` gains `translatedCount`. Both schemas are strict, so **this is a breaking change** to the word-page contract: the API, the web app and every test fixture that builds a `WordEntry` must be updated in this change. The spec requires the new fields. The owner accepted this and any further breaking contract changes this feature needs (revision 1): the API and the web app change and deploy together.
+- **`app/contracts/src/browse.ts`**: `WordEntry` gains `translated`, and `WordPageResponse` gains `translatedCount`. The spec requires both fields on every response, so their final form is required, which is **a breaking change** to the word-page contract. The owner accepted this and any further breaking contract changes this feature needs (revision 1): the API and the web app change and deploy together. Until the task that finishes them, both fields are optional: see "Interim forms".
 - **`app/contracts/src/enrichment.ts`**: new `TranslateWordRequest` (`{ again?: boolean }`). This is additive: existing shapes don't change.
 - **`app/contracts/src/index.ts`**: exports the new names.
+
+### Interim forms
+
+| id | file | interim form | final form | waits for |
+| --- | --- | --- | --- | --- |
+| I1 | `app/contracts/src/browse.ts` | `WordEntry.translated` is `z.boolean().optional()` | `WordEntry.translated` is `z.boolean()` | `listWords` in `app/api/src/browse.ts` returns it, and the word entries in the web tests listed below hold it |
+| I2 | `app/contracts/src/browse.ts` | `WordPageResponse.translatedCount` is `z.number().int().nonnegative().optional()` | `WordPageResponse.translatedCount` is `z.number().int().nonnegative()` | `countWords` and the words route in `app/api/src/handlers/browse.ts` return it, and the words pages in the web tests listed below hold it |
+
+- The web tests that build word entries and words pages are, in `app/web/test/`: `TrajectoryFilters.test.tsx`, `TrajectoryPage.test.tsx`, `TrajectorySentences.test.tsx`, `TrajectoryTable.test.tsx` (its local `Entry` type too), `TrajectoryTranslate.test.tsx`, `TrajectoryTranslation.test.tsx` and `TrajectoryUpload.test.tsx`. `app/api/test/browse-words.test.ts` parses the route's own answers, so it needs no new data.
+- The fields may be optional only until the task that finishes them (owner decision). One task finishes both: it makes the API return them, adds them to the test data above, and writes the final forms in `browse.ts`, together. It comes before the web page reads the fields, so the page never needs a fallback for a missing value.
+- Options considered: required at once (the existing API code and tests fail on the design's commit); a second response schema beside the old one (two shapes for one route, and more to remove later); optional fields first. Chose optional fields, the smallest step that keeps existing code and tests working.
+- Every other contract change is in its final form: `translation-runs.ts` is new, and nothing existing reads `TranslateWordRequest`.
 
 ## Decisions that need an ADR
 
@@ -216,7 +229,8 @@ The block runs three statements in order:
 - **Start partly queued**: if a batch send fails, the run is deleted and the API answers 500. Stray messages find no run word and are dropped with no model call.
 - **Concurrent duplicate delivery** of a pending word could make two model calls. The conditional update still counts it once and stores one translation. This is rare: SQS duplicates are uncommon, and the spec only forbids calls for finished words.
 - **Stale rule closes a slow but live run**: it applies only after 15 minutes without a single word finishing. With 5 workers, that means the worker or the queue is down. A late finish of a word already marked failed is ignored, because of the `state = 'pending'` condition.
-- **Breaking `WordEntry` shape** (accepted by the owner): the API and the web app ship together from one commit, so the risk is only stale fixtures, which `pnpm check` catches.
+- **Breaking `WordEntry` and `WordPageResponse` shapes** (accepted by the owner): the API and the web app ship together from one commit, so the risk is only stale test data, which `pnpm check` catches once the final forms are written.
+- **An interim form left behind**: an optional field would hide an API that stops returning it. I1 and I2 name their final forms in the table above and in `browse.ts`, and one task finishes both.
 - **One `DO` block migration**: an error in any of its three statements fails the whole migration, and the runner's transaction leaves no partial tables, as with 0007.
 - **2,000 ids in a selection**: they are passed as one JSON array parameter, within the Data API's request size limit.
 
