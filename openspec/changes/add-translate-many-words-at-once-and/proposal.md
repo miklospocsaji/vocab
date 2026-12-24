@@ -41,7 +41,8 @@ A single word can be translated on request (#58), but one upload brings hundreds
   - A throttled call does not count as one of a word's 3 tries.
   - A selection holds at most 2,000 words; more gets 400.
   - When two new translations of a word race (a translate-again request and a run), the last one stored wins.
-  - The brief is updated to match this change; starting a run automatically after an upload stays out of scope.
+  - Starting a run automatically after an upload stays out of scope.
+- Owner decision (revision 2): this change does not edit `docs/brief.md`. The owner updates the brief by hand, and no task is created for it.
 - Complexity is **large**: it touches two capabilities, adds infrastructure (a queue, a dead-letter queue, a worker Lambda and an event source mapping), changes contracts and adds a migration.
 
 ## Capabilities
@@ -64,5 +65,5 @@ A single word can be translated on request (#58), but one upload brings hundreds
   - the API Lambda gets permission to send to the queue
   - the new run routes go behind the JWT authorizer
 - AWS: about 5 concurrent Lambdas and 5 concurrent model calls per environment while a run runs. This uses the shared account limits and adds Bedrock cost per word translated.
-- `docs/brief.md`: at the owner's request, the "Enrichment pipeline" section is updated to describe runs started by hand from the trajectory page, to state that starting a run automatically after an upload remains out of scope, and to note that 15 minutes for 2,000 words needs higher account limits. This is outside the issue's list of paths; the owner asked for it.
+- `docs/brief.md` is not edited by this change. The owner will update its "Enrichment pipeline" section by hand (revision 2), so no task should touch it.
 - No new npm dependency.
