@@ -40,6 +40,7 @@ const entry = (word: string, lookupCount = 1) => ({
   lastLookedUpAt: Date.UTC(2021, 2, 3, 12, 0, 0),
   lastBookTitle: "Project Hail Mary",
   otherBookCount: 0,
+  translated: false,
 });
 
 const FIRST: Record<string, [string, number][]> = {
@@ -55,7 +56,7 @@ function wordsFor(book: string | null, sort: string, page: number) {
   for (let i = 0; i < count; i++) rows.push(entry(`${book ?? "all"}-${sort}-p${String(page)}w${String(i)}`));
   const first = page === 1 ? FIRST[`${book ?? ""}|${sort}`] : undefined;
   if (first) first.forEach(([w, n], i) => (rows[i] = entry(w, n)));
-  return { words: rows, total, page };
+  return { words: rows, total, translatedCount: 0, page };
 }
 
 function makeClient() {

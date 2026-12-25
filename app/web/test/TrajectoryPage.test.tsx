@@ -45,9 +45,11 @@ const wordPage = {
       lastLookedUpAt: 1614900000000,
       lastBookTitle: "Project Hail Mary",
       otherBookCount: 0,
+      translated: false,
     },
   ],
   total: 640,
+  translatedCount: 0,
   page: 1,
 };
 

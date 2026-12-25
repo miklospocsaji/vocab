@@ -57,6 +57,7 @@ const entry = (word: string) => ({
   lastLookedUpAt: Date.UTC(2021, 2, 3, 12, 0, 0),
   lastBookTitle: "Project Hail Mary",
   otherBookCount: 0,
+  translated: false,
 });
 
 function server(start: Server, steps: UploadStep[]) {
@@ -77,7 +78,7 @@ function server(start: Server, steps: UploadStep[]) {
       const page = Number(url.searchParams.get("page") ?? "1");
       const rows = [];
       for (let i = 0; i < 25; i++) rows.push(entry(`w${String(s.words)}-p${String(page)}-${String(i)}`));
-      return json({ words: s.words === 0 ? [] : rows, total: s.words, page }, 200);
+      return json({ words: s.words === 0 ? [] : rows, total: s.words, translatedCount: 0, page }, 200);
     }
     if (path === `/trajectories/${T1.id}`) {
       return json(

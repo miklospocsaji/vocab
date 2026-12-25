@@ -80,3 +80,14 @@ export const WordTranslationResponse = z.strictObject({
   translation: WordTranslation.nullable(),
 });
 export type WordTranslationResponse = z.infer<typeof WordTranslationResponse>;
+
+/**
+ * The optional JSON body of `POST /trajectories/{id}/words/{wordId}/translation`
+ * (change add-translate-many-words-at-once-and). An empty body, `{}` or `again: false`
+ * behaves as before: the stored translation is answered with no model call. `again: true`
+ * translates the word anew and replaces the stored translation once the new one is checked.
+ */
+export const TranslateWordRequest = z.strictObject({
+  again: z.boolean().optional(),
+});
+export type TranslateWordRequest = z.infer<typeof TranslateWordRequest>;

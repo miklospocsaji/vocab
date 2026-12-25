@@ -70,9 +70,11 @@ function routedFetch(word: string, tr: unknown) {
         lastLookedUpAt: Date.UTC(2021, 2, 3),
         lastBookTitle: "Project Hail Mary",
         otherBookCount: 0,
+        translated: true,
       },
     ],
     total: 1,
+    translatedCount: 1,
     page: 1,
   };
   vi.stubGlobal(
