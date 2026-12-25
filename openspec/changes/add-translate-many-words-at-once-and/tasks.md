@@ -74,7 +74,7 @@
   - Files: app/web/src/TrajectoryPage.tsx
   - Tests: app/web/test/TrajectoryRunSelection.test.tsx
 
-- [ ] 1.12 Web: run progress and result
+- [x] 1.12 Web: run progress and result
   - Depends on: 1.4, 1.9, 1.11
   - Scenarios: Progress is shown while a run runs; Progress updates without a reload; Progress is requested at most every three seconds; Actions are disabled while a run runs; Result is shown when the run ends; Result is shown after a reload; Run controls fit a phone
   - Files: app/web/src/api.ts, app/web/src/TrajectoryPage.tsx

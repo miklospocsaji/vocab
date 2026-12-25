@@ -132,6 +132,13 @@ export function translateWord(
   );
 }
 
+/** Reads the trajectory's latest translation run; its `run` is null when there never was one. */
+export function getTranslationRun(token: string, id: string): Promise<ApiResult<TranslationRunResponse>> {
+  return call(token, "GET", `/trajectories/${encodeURIComponent(id)}/translation-run`, undefined, (j) =>
+    TranslationRunResponse.parse(j),
+  );
+}
+
 /** Starts a translation run of the trajectory's words; a refusal carries the API's message. */
 export function startTranslationRun(
   token: string,

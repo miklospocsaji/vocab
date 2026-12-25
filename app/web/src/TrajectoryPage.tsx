@@ -1,9 +1,11 @@
 import {
   DEFAULT_WORD_SORT,
   LANGUAGE_NAMES,
+  TRANSLATION_RUN_POLL_MS,
   WORDS_PAGE_SIZE,
   type StartTranslationRunRequest,
   type TrajectoryDetailResponse,
+  type TranslationRun,
   type TranslationRunScope,
   type UploadResponse,
   type WordLookup,
@@ -15,6 +17,7 @@ import { useAuth } from "./AuthProvider.tsx";
 import { Upload } from "./Upload.tsx";
 import {
   getTrajectory,
+  getTranslationRun,
   getWordTranslation,
   listWordLookups,
   listWords,
@@ -48,6 +51,11 @@ type Selection = ReadonlyMap<string, boolean>;
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
+const runStatus = ({ total, translated, failed, endedAt }: TranslationRun): string =>
+  endedAt === null
+    ? `Translating: ${String(translated + failed)} of ${String(total)}, ${String(failed)} failed`
+    : `${String(translated)} translated, ${String(failed)} failed`;
+
 type Detail = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; detail: TrajectoryDetailResponse };
 
 export function TrajectoryPage(): ReactNode {
@@ -70,6 +78,10 @@ export function TrajectoryPage(): ReactNode {
   const [confirming, setConfirming] = useState<TranslationRunScope | undefined>(undefined);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | undefined>(undefined);
+  /** The trajectory's latest run: null when it never had one, undefined until that is known. */
+  const [run, setRun] = useState<TranslationRun | null | undefined>(undefined);
+  const unfinishedRunId = run?.endedAt === null ? run.id : undefined;
+  const running = unfinishedRunId !== undefined;
   // The book is in the address, so the browser's Back changes it too, not only the list.
   if (selectionBook !== book) {
     setSelectionBook(book);
@@ -109,6 +121,61 @@ export function TrajectoryPage(): ReactNode {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trajectoryId, hasWords, book, sort, pageParam, refresh]);
+
+  useEffect(() => {
+    const closed = new AbortController();
+    const isClosed = (): boolean => closed.signal.aborted;
+    void (async () => {
+      const token = await auth.getAccessToken();
+      if (token === null || isClosed()) return;
+      const result = await getTranslationRun(token, trajectoryId);
+      if (isClosed() || !result.ok) return;
+      // A run started before this answer came is the later one.
+      setRun((current) => (current === undefined ? result.value.run : current));
+    })();
+    return () => {
+      closed.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectoryId]);
+
+  // Follows an unfinished run until it ends. The next request is only planned after the previous
+  // answer, so no two are sent less than the poll time apart. A failed one is tried again.
+  useEffect(() => {
+    if (unfinishedRunId === undefined) return;
+    const closed = new AbortController();
+    const isClosed = (): boolean => closed.signal.aborted;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const planNext = (): void => {
+      timer = setTimeout(() => void poll(), TRANSLATION_RUN_POLL_MS);
+    };
+    const poll = async (): Promise<void> => {
+      const token = await auth.getAccessToken();
+      if (isClosed()) return;
+      const result = token === null ? undefined : await getTranslationRun(token, trajectoryId);
+      if (isClosed()) return;
+      if (result?.ok !== true) {
+        planNext();
+        return;
+      }
+      const latest = result.value.run;
+      setRun(latest);
+      if (latest?.id === unfinishedRunId && latest.endedAt === null) {
+        planNext();
+        return;
+      }
+      // The run ended: load the counts and marks again. Which ticked words of other pages it
+      // translated is not known, so the ticks are cleared rather than confirmed with a wrong count.
+      setSelection(new Map());
+      setRefresh((n) => n + 1);
+    };
+    planNext();
+    return () => {
+      closed.abort();
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trajectoryId, unfinishedRunId]);
 
   const toggle = (wordId: string): void => {
     if (opened[wordId] !== undefined) {
@@ -184,8 +251,10 @@ export function TrajectoryPage(): ReactNode {
       const token = await auth.getAccessToken();
       const result = token === null ? undefined : await startTranslationRun(token, trajectoryId, request);
       setStarting(false);
-      if (result?.ok === true) setConfirming(undefined);
-      else if (result !== undefined) setStartError(result.message);
+      if (result?.ok === true) {
+        setConfirming(undefined);
+        setRun(result.value.run);
+      } else if (result !== undefined) setStartError(result.message);
     })();
   };
 
@@ -310,7 +379,8 @@ export function TrajectoryPage(): ReactNode {
               </select>
             </p>
           )}
-          {detail.wordCount > 0 && words.kind === "error" && <p role="alert">{words.message}</p>}
+          {run !== undefined && run !== null && <p>{runStatus(run)}</p>}
+          {detail.wordCount > 0 && words.kind === "error" &&<p role="alert">{words.message}</p>}
           {detail.wordCount > 0 && words.kind === "ok" && (
             <>
               <p>{`${String(words.page.translatedCount)} of ${String(words.page.total)} words translated`}</p>
@@ -336,7 +406,7 @@ export function TrajectoryPage(): ReactNode {
                           key={scope}
                           type="button"
                           style={{ minHeight: 44 }}
-                          disabled={!current || starting || counts[scope].translate === 0}
+                          disabled={!current || starting || running || counts[scope].translate === 0}
                           onClick={() => {
                             showConfirmation(scope);
                           }}
@@ -354,8 +424,9 @@ export function TrajectoryPage(): ReactNode {
                           <button
                             type="button"
                             style={{ minHeight: 44 }}
-                            // Unticking can empty a selection whose confirmation is open.
-                            disabled={starting || counts[confirming].translate === 0}
+                            // Unticking can empty a selection whose confirmation is open, and the page can
+                            // learn of an unfinished run after it was opened.
+                            disabled={starting || running || counts[confirming].translate === 0}
                             onClick={() => {
                               start(confirming);
                             }}
