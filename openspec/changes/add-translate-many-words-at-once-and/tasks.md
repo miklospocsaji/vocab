@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Migration for translation runs
+- [x] 1.1 Migration for translation runs
   - Scenarios: Runs table comes from a new migration; Database rejects a second unfinished run; Deleting a trajectory deletes its runs
   - Files: app/api/src/migrations/0009-create-translation-runs.ts, app/api/src/migrations/index.ts
   - Tests: app/api/test/translation-runs-migration.test.ts
