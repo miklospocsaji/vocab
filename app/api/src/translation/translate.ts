@@ -13,7 +13,8 @@ export interface ConverseClient {
   send(command: ConverseCommand, options?: { abortSignal?: AbortSignal }): Promise<ConverseCommandOutput>;
 }
 
-export type TranslateFailure = { kind: "timeout" } | { kind: "failed"; problem: string };
+/** `throttled`: the model refused the call because of its rate limit, so a later call may succeed. */
+export type TranslateFailure = { kind: "timeout" } | { kind: "throttled" } | { kind: "failed"; problem: string };
 
 export type TranslateSuccess = { answer: ModelAnswer; inputTokens: number; outputTokens: number };
 
@@ -65,6 +66,7 @@ export async function callModel(
     if (controller.signal.aborted) return { kind: "timeout" };
     const problem = error instanceof Error ? error.message : String(error);
     console.error(JSON.stringify({ translation: "refused", problem }));
+    if (error instanceof Error && error.name === "ThrottlingException") return { kind: "throttled" };
     return { kind: "failed", problem };
   } finally {
     clearTimeout(timer);

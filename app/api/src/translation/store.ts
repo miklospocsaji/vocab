@@ -65,24 +65,48 @@ export type TranslationRow = {
   outputTokens: number;
 };
 
+const INSERT = `INSERT INTO app.word_translations
+  (trajectory_id, word_kindle_id, lemma, meanings, sentences, model_id, input_tokens, output_tokens)
+VALUES (:t::uuid, :w::text, :lemma::text, :meanings::jsonb, :sentences::jsonb, :model::text, :inTokens::int, :outTokens::int)`;
+
+function insertParams(row: TranslationRow) {
+  return {
+    t: row.trajectoryId,
+    w: row.wordId,
+    lemma: row.lemma,
+    meanings: JSON.stringify(row.meanings),
+    sentences: JSON.stringify(row.sentences),
+    model: row.modelId,
+    inTokens: row.inputTokens,
+    outTokens: row.outputTokens,
+  };
+}
+
 /** Undefined when another request stored first. */
 export async function insertTranslation(db: Db, row: TranslationRow): Promise<WordTranslation | undefined> {
   const rows = await db.query<StoredRow>(
-    `INSERT INTO app.word_translations
-  (trajectory_id, word_kindle_id, lemma, meanings, sentences, model_id, input_tokens, output_tokens)
-VALUES (:t::uuid, :w::text, :lemma::text, :meanings::jsonb, :sentences::jsonb, :model::text, :inTokens::int, :outTokens::int)
+    `${INSERT}
 ON CONFLICT (trajectory_id, word_kindle_id) DO NOTHING
 RETURNING ${COLUMNS}`,
-    {
-      t: row.trajectoryId,
-      w: row.wordId,
-      lemma: row.lemma,
-      meanings: JSON.stringify(row.meanings),
-      sentences: JSON.stringify(row.sentences),
-      model: row.modelId,
-      inTokens: row.inputTokens,
-      outTokens: row.outputTokens,
-    },
+    insertParams(row),
   );
   return rows[0] === undefined ? undefined : toTranslation(row.wordId, rows[0]);
+}
+
+/**
+ * Stores the translation in place of any earlier one. One statement, so the earlier one stays
+ * readable until this one commits; of two replacements, the last stored wins.
+ */
+export async function replaceTranslation(db: Db, row: TranslationRow): Promise<WordTranslation> {
+  const rows = await db.query<StoredRow>(
+    `${INSERT}
+ON CONFLICT (trajectory_id, word_kindle_id) DO UPDATE SET
+  lemma = EXCLUDED.lemma, meanings = EXCLUDED.meanings, sentences = EXCLUDED.sentences,
+  model_id = EXCLUDED.model_id, input_tokens = EXCLUDED.input_tokens, output_tokens = EXCLUDED.output_tokens,
+  created_at = now()
+RETURNING ${COLUMNS}`,
+    insertParams(row),
+  );
+  if (rows[0] === undefined) throw new Error("The translation upsert returned no row");
+  return toTranslation(row.wordId, rows[0]);
 }

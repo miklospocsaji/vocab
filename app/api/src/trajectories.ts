@@ -34,7 +34,7 @@ function toTrajectory(row: TrajectoryRow): Trajectory {
 }
 
 /** Matches a uniqueness violation by constraint name, in the error's field or its message. */
-function violated(error: unknown, constraint: string): boolean {
+export function violated(error: unknown, constraint: string): boolean {
   if (typeof error !== "object" || error === null) return false;
   const fields = error as { constraint?: unknown; message?: unknown };
   if (fields.constraint === constraint) return true;
