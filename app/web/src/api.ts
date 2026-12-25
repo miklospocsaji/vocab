@@ -11,6 +11,7 @@ import {
   WordPageResponse,
   WordTranslationResponse,
   type CreateTrajectoryRequest,
+  type TranslateWordRequest,
 } from "@vocab/contracts";
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -112,12 +113,19 @@ export function getWordTranslation(
   );
 }
 
-export function translateWord(token: string, id: string, wordId: string): Promise<ApiResult<WordTranslationResponse>> {
+/** Translates a word; with `again`, anew even if it has a translation, which the new one replaces. */
+export function translateWord(
+  token: string,
+  id: string,
+  wordId: string,
+  { again }: { again: boolean },
+): Promise<ApiResult<WordTranslationResponse>> {
+  const body: TranslateWordRequest | undefined = again ? { again: true } : undefined;
   return call(
     token,
     "POST",
     `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/translation`,
-    undefined,
+    body,
     (j) => WordTranslationResponse.parse(j),
   );
 }

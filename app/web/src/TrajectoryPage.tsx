@@ -87,7 +87,7 @@ export function TrajectoryPage(): ReactNode {
               ...t,
               [wordId]:
                 result.ok && result.value.translation !== null
-                  ? { kind: "done", translation: result.value.translation }
+                  ? { kind: "done", translation: result.value.translation, again: "idle" }
                   : { kind: "none" },
             },
       );
@@ -108,22 +108,23 @@ export function TrajectoryPage(): ReactNode {
   };
 
   const translate = (wordId: string): void => {
-    if (translations[wordId]?.kind === "translating") return;
-    setTranslations((t) => ({ ...t, [wordId]: { kind: "translating" } }));
+    const shown = translations[wordId];
+    if (shown?.kind === "translating" || (shown?.kind === "done" && shown.again === "translating")) return;
+    // A translated word is translated again: its old translation stays shown until the new one arrives.
+    const again = shown?.kind === "done";
+    setTranslations((t) => ({ ...t, [wordId]: again ? { ...shown, again: "translating" } : { kind: "translating" } }));
     void (async () => {
       const token = await auth.getAccessToken();
-      const result = token === null ? undefined : await translateWord(token, trajectoryId, wordId);
-      setTranslations((t) =>
-        t[wordId] === undefined
-          ? t
-          : {
-              ...t,
-              [wordId]:
-                result?.ok === true && result.value.translation !== null
-                  ? { kind: "done", translation: result.value.translation }
-                  : { kind: "failed" },
-            },
-      );
+      const result = token === null ? undefined : await translateWord(token, trajectoryId, wordId, { again });
+      const translation = result?.ok === true ? result.value.translation : null;
+      setTranslations((t) => {
+        const current = t[wordId];
+        if (current === undefined) return t;
+        if (translation !== null) return { ...t, [wordId]: { kind: "done", translation, again: "idle" } };
+        if (!again) return { ...t, [wordId]: { kind: "failed" } };
+        // Closed and opened again meanwhile: the stored translation is still loading, so leave it.
+        return current.kind === "done" ? { ...t, [wordId]: { ...current, again: "failed" } } : t;
+      });
     })();
   };
 

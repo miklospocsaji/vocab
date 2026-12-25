@@ -55,7 +55,7 @@
   - Files: infra/src/app/translation-runs.ts, infra/src/app/api.ts, infra/src/app-stack.ts
   - Tests: infra/test/translation-runs.test.ts
 
-- [ ] 1.9 Web: Translate again button
+- [x] 1.9 Web: Translate again button
   - Depends on: 1.2, 1.3
   - Scenarios: Translated word shows Translate again; Old translation stays shown while translating again; New translation replaces the shown one; Failed Translate again keeps the shown translation
   - Files: app/web/src/api.ts, app/web/src/Translation.tsx, app/web/src/TrajectoryPage.tsx
