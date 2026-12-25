@@ -148,8 +148,35 @@ async function press(name: string): Promise<void> {
 const rowOf = (word: string): HTMLElement =>
   screen.getByRole("button", { name: word }).closest("tr") as HTMLTableRowElement;
 
-/** Long enough for a request that is wrongly sent, or sent twice, to show up. */
+/** Long enough for a request that is wrongly sent, or sent twice, or a focus wrongly moved, to show up. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+const button = (name: string): HTMLElement => screen.getByRole("button", { name });
+const tick = (word: string): Promise<void> => userEvent.click(screen.getByRole("checkbox", { name: `Select ${word}` }));
+const confirmationBox = (): HTMLElement => screen.getByRole("group", { name: "Confirm the translation" });
+
+/** Records what is scrolled into view. The test DOM has no layout: every element is on screen, at 0 × 0. */
+const watchScrolling = () => vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+
+/** Puts every element below the screen, so a page that measures the box first finds it off screen. */
+const placeOffScreen = () =>
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, window.innerHeight + 100, 300, 120));
+
+/** Presses an action, and checks that its confirmation is shown, is scrolled to as a whole and has the focus on "Start". */
+async function expectOpens(scroll: ReturnType<typeof watchScrolling>, action: string, text: string): Promise<void> {
+  scroll.mockClear();
+  await press(action);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await waitFor(() => {
+    expect(button("Start")).toHaveFocus();
+  });
+  await waitFor(() => {
+    expect(scroll.mock.contexts).toContain(confirmationBox());
+  });
+  expect(within(confirmationBox()).getByText(text)).toBeInTheDocument();
+  expect(confirmationBox()).toContainElement(button("Start"));
+  expect(confirmationBox()).toContainElement(button("Cancel"));
+}
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
@@ -178,27 +205,58 @@ describe("Starting a translation run", () => {
 
   it("Scenario: Translate missing confirms the untranslated words", async () => {
     const fetch = routedFetch(fourWords(1));
+    const scroll = watchScrolling();
+    placeOffScreen();
     await openPage();
-    await press("Translate missing");
-    expect(await screen.findByText("Words to translate: 3. Translations to replace: 0.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    await expectOpens(scroll, "Translate missing", "Words to translate: 3. Translations to replace: 0.");
+    expect(button("Start")).toBeEnabled();
+    expect(button("Cancel")).toBeEnabled();
+
+    // Another action takes over the open confirmation, and is shown as clearly as a new one.
+    await expectOpens(scroll, "Translate all", "Words to translate: 4. Translations to replace: 1.");
+    await expectOpens(scroll, "Translate missing", "Words to translate: 3. Translations to replace: 0.");
     await settle();
     expect(starts(fetch)).toEqual([]);
   });
 
   it("Scenario: Translate all confirms the replacements", async () => {
     routedFetch(fourWords(4));
+    const scroll = watchScrolling();
+    placeOffScreen();
     await openPage();
-    await press("Translate all");
-    expect(await screen.findByText("Words to translate: 4. Translations to replace: 4.")).toBeInTheDocument();
+    await expectOpens(scroll, "Translate all", "Words to translate: 4. Translations to replace: 4.");
+
+    // Ticking a word while the confirmation is open leaves the focus and the scrolling to the user.
+    scroll.mockClear();
+    await tick("word0");
+    await settle();
+    expect(screen.getByRole("checkbox", { name: "Select word0" })).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+
+    await expectOpens(scroll, "Translate selected", "Words to translate: 1. Translations to replace: 1.");
+    await expectOpens(scroll, "Translate all", "Words to translate: 4. Translations to replace: 4.");
   });
 
   it("Scenario: Translate missing on the full fixture confirms 640 words", async () => {
     routedFetch(FULL_FIXTURE);
+    const scroll = watchScrolling();
     await openPage();
     await press("Translate missing");
     expect(await screen.findByText("Words to translate: 640. Translations to replace: 0.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(button("Start")).toHaveFocus();
+    });
+    // The box is on screen here, so the page must not move: only a "nearest" scroll leaves it in place.
+    for (const [options] of scroll.mock.calls) expect(options).toMatchObject({ block: "nearest" });
+
+    // Paging while the confirmation is open leaves the focus and the scrolling to the user.
+    scroll.mockClear();
+    await press("Next");
+    await screen.findByText("Page 2 of 26");
+    await settle();
+    expect(screen.getByText("Words to translate: 640. Translations to replace: 0.")).toBeInTheDocument();
+    expect(button("Next")).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it("Scenario: Confirmed action starts the run", async () => {
@@ -225,15 +283,34 @@ describe("Starting a translation run", () => {
     const dialogs = { confirm: vi.fn(() => true), alert: vi.fn(), prompt: vi.fn(() => null) };
     for (const [name, dialog] of Object.entries(dialogs)) vi.stubGlobal(name, dialog);
     const fetch = routedFetch(fourWords(1));
+    const scroll = watchScrolling();
+    placeOffScreen();
     await openPage();
-    await press("Translate all");
-    await screen.findByText("Words to translate: 4. Translations to replace: 1.");
-    await press("Cancel");
-    await waitFor(() => {
-      expect(screen.queryByText(/Words to translate:/)).not.toBeInTheDocument();
-    });
-    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    await tick("word1");
+    const texts = {
+      "Translate missing": "Words to translate: 3. Translations to replace: 0.",
+      "Translate all": "Words to translate: 4. Translations to replace: 1.",
+      "Translate selected": "Words to translate: 1. Translations to replace: 0.",
+    };
+    // The actions pressed one after the other before "Cancel": the focus goes back to the last one.
+    const cases: { pressed: (keyof typeof texts)[]; focused: keyof typeof texts }[] = [
+      { pressed: ["Translate all"], focused: "Translate all" },
+      { pressed: ["Translate missing"], focused: "Translate missing" },
+      { pressed: ["Translate selected"], focused: "Translate selected" },
+      { pressed: ["Translate all", "Translate missing"], focused: "Translate missing" },
+    ];
+    for (const { pressed, focused } of cases) {
+      for (const action of pressed) await expectOpens(scroll, action, texts[action]);
+      await press("Cancel");
+      await waitFor(() => {
+        expect(screen.queryByText(/Words to translate:/)).not.toBeInTheDocument();
+      });
+      expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(button(focused)).toHaveFocus();
+      });
+    }
     await settle();
     expect(starts(fetch)).toEqual([]);
     for (const dialog of Object.values(dialogs)) expect(dialog).not.toHaveBeenCalled();
