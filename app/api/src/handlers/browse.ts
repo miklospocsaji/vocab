@@ -3,6 +3,7 @@ import {
   BROWSE_MESSAGES,
   TRANSLATION_MESSAGES,
   TranslateWordRequest,
+  TranslationRunResponse,
   WordTranslationResponse,
   TrajectoryDetailResponse,
   WORDS_PAGE_SIZE,
@@ -17,6 +18,7 @@ import type { Db } from "../db/db.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 import { callModel, createBedrockClient } from "../translation/translate.ts";
 import type { ConverseClient } from "../translation/translate.ts";
+import { getLatestRun } from "../translation/runs.ts";
 import {
   findWord,
   getTranslation,
@@ -175,6 +177,10 @@ export async function handleBrowse(
         ? await replaceTranslation(db, row)
         : ((await insertTranslation(db, row)) ?? (await getTranslation(db, trajectory.id, wordId)));
       return json(200, WordTranslationResponse.parse({ translation: final ?? null }));
+    }
+    if (request.routeKey === "GET /trajectories/{id}/translation-run") {
+      const run = await getLatestRun(db, trajectory.id);
+      return json(200, TranslationRunResponse.parse({ run: run ?? null }));
     }
     return error(404, BROWSE_MESSAGES.trajectoryNotFound);
   } catch (cause) {

@@ -21,7 +21,7 @@
   - Tests: app/api/test/translation-again.test.ts
   - Notes: adds `replaceTranslation` and the request body to `handleBrowse`. The body stays optional there, so existing tests that pass none still compile.
 
-- [ ] 1.4 Read a trajectory's latest run, closing a stale one
+- [x] 1.4 Read a trajectory's latest run, closing a stale one
   - Depends on: 1.1, 1.3
   - Scenarios: Latest run is read with its counts; Trajectory without a run reads as none; Word in the dead-letter queue counts as failed
   - Files: app/api/src/translation/runs.ts, app/api/src/handlers/browse.ts
