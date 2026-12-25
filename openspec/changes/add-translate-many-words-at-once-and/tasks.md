@@ -68,7 +68,7 @@
   - Files: app/web/src/api.ts, app/web/src/TrajectoryPage.tsx
   - Tests: app/web/test/TrajectoryRunStart.test.tsx
 
-- [ ] 1.11 Web: word selection and Translate selected
+- [x] 1.11 Web: word selection and Translate selected
   - Depends on: 1.10
   - Scenarios: Translate selected confirms the ticked words; Selection survives paging and sorting; Changing the book clears the selection; Actions without words are disabled
   - Files: app/web/src/TrajectoryPage.tsx

@@ -2,7 +2,9 @@ import {
   DEFAULT_WORD_SORT,
   LANGUAGE_NAMES,
   WORDS_PAGE_SIZE,
+  type StartTranslationRunRequest,
   type TrajectoryDetailResponse,
+  type TranslationRunScope,
   type UploadResponse,
   type WordLookup,
   type WordPageResponse,
@@ -41,8 +43,8 @@ type Words =
   | { kind: "error"; message: string }
   | { kind: "ok"; page: WordPageResponse; book: string | undefined };
 
-/** The scope of the run action waiting for its confirmation. */
-type RunAction = "missing" | "all";
+/** The ticked words by id, on every page, each with whether it is translated. */
+type Selection = ReadonlyMap<string, boolean>;
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
@@ -62,10 +64,32 @@ export function TrajectoryPage(): ReactNode {
   const [words, setWords] = useState<Words>({ kind: "loading" });
   const [opened, setOpened] = useState<Record<string, Opened>>({});
   const [translations, setTranslations] = useState<Record<string, TranslationState>>({});
-  const [confirming, setConfirming] = useState<RunAction | undefined>(undefined);
+  const [selection, setSelection] = useState<Selection>(new Map());
+  const [selectionBook, setSelectionBook] = useState(book);
+  /** The scope of the run action waiting for its confirmation. */
+  const [confirming, setConfirming] = useState<TranslationRunScope | undefined>(undefined);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | undefined>(undefined);
+  // The book is in the address, so the browser's Back changes it too, not only the list.
+  if (selectionBook !== book) {
+    setSelectionBook(book);
+    setSelection(new Map());
+  }
   const hasWords = state.kind === "ok" && state.detail.wordCount > 0;
+
+  /** Brings the ticked ones of these words up to date with whether they are translated. */
+  const updateSelection = (latest: readonly { id: string; translated: boolean }[]): void => {
+    setSelection((s) => new Map([...s, ...latest.filter((w) => s.has(w.id)).map((w) => [w.id, w.translated] as const)]));
+  };
+
+  const tick = (wordId: string, translated: boolean, ticked: boolean): void => {
+    setSelection((s) => {
+      const next = new Map(s);
+      if (ticked) next.set(wordId, translated);
+      else next.delete(wordId);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!hasWords) return;
@@ -78,6 +102,7 @@ export function TrajectoryPage(): ReactNode {
       setOpened({});
       setTranslations({});
       setWords(result.ok ? { kind: "ok", page: result.value, book } : { kind: "error", message: result.message });
+      if (result.ok) updateSelection(result.value.words);
     })();
     return () => {
       flag.cancelled = true;
@@ -126,6 +151,7 @@ export function TrajectoryPage(): ReactNode {
 
   /** Counts and marks a word translated from its open row, without loading the page again. */
   const markTranslated = (wordId: string): void => {
+    updateSelection([{ id: wordId, translated: true }]);
     setWords((current) => {
       if (current.kind !== "ok" || !current.page.words.some((w) => w.id === wordId && !w.translated)) return current;
       const { page } = current;
@@ -141,21 +167,22 @@ export function TrajectoryPage(): ReactNode {
   };
 
   /** Opens the confirmation of an action, or closes it. */
-  const showConfirmation = (action: RunAction | undefined): void => {
+  const showConfirmation = (action: TranslationRunScope | undefined): void => {
     setConfirming(action);
     setStartError(undefined);
   };
 
-  const start = (scope: RunAction): void => {
+  const start = (scope: TranslationRunScope): void => {
     if (starting) return;
+    const request: StartTranslationRunRequest =
+      scope === "selected"
+        ? { scope, wordIds: [...selection.keys()] }
+        : { scope, ...(book === undefined ? {} : { book }) };
     setStarting(true);
     setStartError(undefined);
     void (async () => {
       const token = await auth.getAccessToken();
-      const result =
-        token === null
-          ? undefined
-          : await startTranslationRun(token, trajectoryId, { scope, ...(book === undefined ? {} : { book }) });
+      const result = token === null ? undefined : await startTranslationRun(token, trajectoryId, request);
       setStarting(false);
       if (result?.ok === true) setConfirming(undefined);
       else if (result !== undefined) setStartError(result.message);
@@ -294,10 +321,12 @@ export function TrajectoryPage(): ReactNode {
                 const counts = {
                   missing: { translate: total - translatedCount, replace: 0 },
                   all: { translate: total, replace: translatedCount },
+                  selected: { translate: selection.size, replace: [...selection.values()].filter(Boolean).length },
                 };
-                const actions: { scope: RunAction; label: string }[] = [
+                const actions: { scope: TranslationRunScope; label: string }[] = [
                   { scope: "missing", label: "Translate missing" },
                   { scope: "all", label: "Translate all" },
+                  { scope: "selected", label: "Translate selected" },
                 ];
                 return (
                   <>
@@ -325,7 +354,8 @@ export function TrajectoryPage(): ReactNode {
                           <button
                             type="button"
                             style={{ minHeight: 44 }}
-                            disabled={starting}
+                            // Unticking can empty a selection whose confirmation is open.
+                            disabled={starting || counts[confirming].translate === 0}
                             onClick={() => {
                               start(confirming);
                             }}
@@ -372,6 +402,17 @@ export function TrajectoryPage(): ReactNode {
                     return [
                       <tr key={w.id}>
                         <td style={wrap}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${w.word ?? ""}`}
+                            style={{ minHeight: 44, minWidth: 24, margin: 0, verticalAlign: "middle" }}
+                            checked={selection.has(w.id)}
+                            // Rows of another book, shown until the chosen one's arrive, cannot be ticked.
+                            disabled={words.book !== book}
+                            onChange={(e) => {
+                              tick(w.id, w.translated, e.target.checked);
+                            }}
+                          />{" "}
                           <button
                             type="button"
                             aria-expanded={open !== undefined}
