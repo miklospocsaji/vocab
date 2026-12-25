@@ -28,7 +28,7 @@
   - Tests: app/api/test/translation-run-read.test.ts
   - Notes: `getLatestRun` with its clock parameter, and the `GET` route.
 
-- [ ] 1.5 Start a run and queue its words
+- [x] 1.5 Start a run and queue its words
   - Depends on: 1.4
   - Scenarios: Translate missing starts a run of the untranslated words; Translate all includes translated words; Missing run of the full fixture holds 640 words; Book filter limits a run to that book's words; Selected words are run whether or not they are translated; Selection of 2,000 words is accepted; Selection over 2,000 words gets 400; Start for 2,000 words answers in time; Second start while a run is unfinished gets 409; Start with no words gets 400; Another user's run gets 404; Run abandoned by a crashed worker ends
   - Files: app/api/src/translation/runs.ts, app/api/src/handlers/browse.ts

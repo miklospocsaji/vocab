@@ -1,7 +1,10 @@
+import { SQSClient } from "@aws-sdk/client-sqs";
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import {
   BROWSE_MESSAGES,
+  StartTranslationRunRequest,
   TRANSLATION_MESSAGES,
+  TRANSLATION_RUN_MESSAGES,
   TranslateWordRequest,
   TranslationRunResponse,
   WordTranslationResponse,
@@ -18,7 +21,8 @@ import type { Db } from "../db/db.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 import { callModel, createBedrockClient } from "../translation/translate.ts";
 import type { ConverseClient } from "../translation/translate.ts";
-import { getLatestRun } from "../translation/runs.ts";
+import { getLatestRun, startRun } from "../translation/runs.ts";
+import type { QueueSender } from "../translation/runs.ts";
 import {
   findWord,
   getTranslation,
@@ -31,6 +35,12 @@ import type { TranslationRow } from "../translation/store.ts";
 export interface Translator {
   readonly client: ConverseClient;
   readonly modelArn: string;
+}
+
+/** Where a translation run's words are queued. */
+export interface RunQueue {
+  readonly sender: QueueSender;
+  readonly url: string;
 }
 
 // Browse routes (change add-browse-a-trajectory-s-words).
@@ -73,6 +83,7 @@ export async function handleBrowse(
   caller: { sub: string },
   request: BrowseRequest,
   translator?: Translator,
+  queue?: RunQueue,
 ): Promise<BrowseResult> {
   try {
     const { id } = request;
@@ -182,6 +193,24 @@ export async function handleBrowse(
       const run = await getLatestRun(db, trajectory.id);
       return json(200, TranslationRunResponse.parse({ run: run ?? null }));
     }
+    if (request.routeKey === "POST /trajectories/{id}/translation-run") {
+      const raw = parseBody(request.body ?? "");
+      if (!raw.ok) return error(400, TRANSLATION_RUN_MESSAGES.invalidRequest);
+      const parsed = StartTranslationRunRequest.safeParse(raw.value);
+      if (!parsed.success) {
+        // The contract's fixed messages: the selection limit has its own, all else is invalid.
+        const { tooManySelected, invalidRequest } = TRANSLATION_RUN_MESSAGES;
+        const tooMany = parsed.error.issues.some((issue) => issue.message === tooManySelected);
+        return error(400, tooMany ? tooManySelected : invalidRequest);
+      }
+      if (queue === undefined) {
+        console.error("TRANSLATION_QUEUE_URL is not set");
+        return error(500, "internal error");
+      }
+      const result = await startRun(db, queue.sender, queue.url, trajectory.id, parsed.data);
+      if ("error" in result) return error(result.error, result.message);
+      return json(201, TranslationRunResponse.parse({ run: result.run }));
+    }
     return error(404, BROWSE_MESSAGES.trajectoryNotFound);
   } catch (cause) {
     console.error("Unexpected error", cause);
@@ -192,6 +221,7 @@ export async function handleBrowse(
 // Built once per container, on the first request.
 let db: Db | undefined;
 let translatorInstance: Translator | undefined;
+let queueInstance: RunQueue | undefined;
 
 export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<BrowseResult> {
   db ??= createDataApiDb(dataApiConfigFromEnv(process.env));
@@ -211,5 +241,9 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
   if (translatorInstance === undefined && modelArn !== undefined && modelArn !== "") {
     translatorInstance = { client: createBedrockClient(), modelArn };
   }
-  return handleBrowse(db, { sub }, request, translatorInstance);
+  const queueUrl = process.env["TRANSLATION_QUEUE_URL"];
+  if (queueInstance === undefined && queueUrl !== undefined && queueUrl !== "") {
+    queueInstance = { sender: new SQSClient({ region: "eu-central-1" }), url: queueUrl };
+  }
+  return handleBrowse(db, { sub }, request, translatorInstance, queueInstance);
 }
