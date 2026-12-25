@@ -62,12 +62,12 @@ export async function handleBrowse(
       const parsed = WordsQuery.safeParse(raw);
       if (!parsed.success) return error(400, parsed.error.issues[0]?.message ?? "Invalid query");
       const query = parsed.data;
-      const total = await countWords(db, trajectory.id, query.book ?? null);
+      const { total, translated } = await countWords(db, trajectory.id, query.book ?? null);
       if (query.page > Math.max(1, Math.ceil(total / WORDS_PAGE_SIZE))) {
         return error(400, BROWSE_MESSAGES.pagePastEnd);
       }
       const words = await listWords(db, trajectory.id, query);
-      return json(200, WordPageResponse.parse({ words, total, page: query.page }));
+      return json(200, WordPageResponse.parse({ words, total, translatedCount: translated, page: query.page }));
     }
     if (request.routeKey === "GET /trajectories/{id}/words/{wordId}/lookups") {
       const match = /\/words\/([^/]+)\/lookups$/.exec(request.rawPath);

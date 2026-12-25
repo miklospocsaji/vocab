@@ -103,11 +103,8 @@ export const WordEntry = z.strictObject({
   lastBookTitle: z.string().nullable(),
   /** Number of other books the word was looked up in. */
   otherBookCount: z.number().int().nonnegative(),
-  /**
-   * Whether the word has a stored translation (change add-translate-many-words-at-once-and).
-   * Interim form I1 of that change's design; the final form is `z.boolean()`.
-   */
-  translated: z.boolean().optional(),
+  /** Whether the word has a stored translation (change add-translate-many-words-at-once-and). */
+  translated: z.boolean(),
 });
 export type WordEntry = z.infer<typeof WordEntry>;
 
@@ -119,9 +116,8 @@ export const WordPageResponse = z.strictObject({
   /**
    * How many of the `total` matching words have a stored translation, across all pages
    * (change add-translate-many-words-at-once-and).
-   * Interim form I2 of that change's design; the final form is `z.number().int().nonnegative()`.
    */
-  translatedCount: z.number().int().nonnegative().optional(),
+  translatedCount: z.number().int().nonnegative(),
   page: z.number().int().positive(),
 });
 export type WordPageResponse = z.infer<typeof WordPageResponse>;

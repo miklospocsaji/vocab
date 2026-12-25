@@ -6,7 +6,7 @@
   - Tests: app/api/test/translation-runs-migration.test.ts
   - Notes: one `DO` block, as in migration 0007. Earlier migration files do not change.
 
-- [ ] 1.2 Words list returns translated counts and flags
+- [x] 1.2 Words list returns translated counts and flags
   - Finishes: I1 (`WordEntry.translated` becomes `z.boolean()`) and I2 (`WordPageResponse.translatedCount` becomes `z.number().int().nonnegative()`), together
   - Scenarios: Words response counts translated words; Translated count follows the book filter
   - Files: app/api/src/browse.ts, app/api/src/handlers/browse.ts, app/contracts/src/browse.ts
