@@ -14,7 +14,7 @@
   - Existing tests whose data changes first (every word entry gets `translated`, every words page gets `translatedCount`): app/web/test/TrajectoryFilters.test.tsx, app/web/test/TrajectoryPage.test.tsx, app/web/test/TrajectorySentences.test.tsx, app/web/test/TrajectoryTable.test.tsx (its local `Entry` type too), app/web/test/TrajectoryTranslate.test.tsx, app/web/test/TrajectoryTranslation.test.tsx, app/web/test/TrajectoryUpload.test.tsx
   - Notes: in `app/contracts/src/browse.ts` only the two interim fields and their "Interim form" comments change.
 
-- [ ] 1.3 Translate a word again through the translation route
+- [x] 1.3 Translate a word again through the translation route
   - Depends on: 1.2
   - Scenarios: Translate again replaces the stored translation; Translate again uses the newest sentences; Old translation is readable while translating again; Failed translate-again request keeps the stored translation; Request without translate again returns the stored translation; Another user's word cannot be translated again
   - Files: app/api/src/translation/store.ts, app/api/src/handlers/browse.ts
