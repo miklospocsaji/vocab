@@ -35,7 +35,7 @@
   - Tests: app/api/test/translation-run-start.test.ts
   - Notes: `startRun`, the `QueueSender` seam, the `POST` route, and the SQS client built from `TRANSLATION_QUEUE_URL`.
 
-- [ ] 1.6 Worker translates a queued word once
+- [x] 1.6 Worker translates a queued word once
   - Depends on: 1.3, 1.5
   - Scenarios: Run translates every queued word; Words of a later upload are not added to a run; Redelivered finished word makes no model call; Words of a deleted trajectory are dropped; Last stored translation wins
   - Files: app/api/src/translation/worker.ts, app/api/src/handlers/translation-worker.ts
