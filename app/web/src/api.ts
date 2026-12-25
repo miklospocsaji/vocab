@@ -10,7 +10,9 @@ import {
   WordLookupsResponse,
   WordPageResponse,
   WordTranslationResponse,
+  TranslationRunResponse,
   type CreateTrajectoryRequest,
+  type StartTranslationRunRequest,
   type TranslateWordRequest,
 } from "@vocab/contracts";
 
@@ -127,6 +129,17 @@ export function translateWord(
     `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/translation`,
     body,
     (j) => WordTranslationResponse.parse(j),
+  );
+}
+
+/** Starts a translation run of the trajectory's words; a refusal carries the API's message. */
+export function startTranslationRun(
+  token: string,
+  id: string,
+  body: StartTranslationRunRequest,
+): Promise<ApiResult<TranslationRunResponse>> {
+  return call(token, "POST", `/trajectories/${encodeURIComponent(id)}/translation-run`, body, (j) =>
+    TranslationRunResponse.parse(j),
   );
 }
 

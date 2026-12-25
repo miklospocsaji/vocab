@@ -11,7 +11,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { Upload } from "./Upload.tsx";
-import { getTrajectory, getWordTranslation, listWordLookups, listWords, translateWord } from "./api.ts";
+import {
+  getTrajectory,
+  getWordTranslation,
+  listWordLookups,
+  listWords,
+  startTranslationRun,
+  translateWord,
+} from "./api.ts";
 import { TranslationPanel, type TranslationState } from "./Translation.tsx";
 
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -28,7 +35,14 @@ function formatDateTime(ms: number): string {
 
 type Opened = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; lookups: WordLookup[] };
 
-type Words = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; page: WordPageResponse };
+/** `book` is the filter the page was loaded with: after a book change, the old page stays until the new one arrives. */
+type Words =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "ok"; page: WordPageResponse; book: string | undefined };
+
+/** The scope of the run action waiting for its confirmation. */
+type RunAction = "missing" | "all";
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
@@ -48,6 +62,9 @@ export function TrajectoryPage(): ReactNode {
   const [words, setWords] = useState<Words>({ kind: "loading" });
   const [opened, setOpened] = useState<Record<string, Opened>>({});
   const [translations, setTranslations] = useState<Record<string, TranslationState>>({});
+  const [confirming, setConfirming] = useState<RunAction | undefined>(undefined);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | undefined>(undefined);
   const hasWords = state.kind === "ok" && state.detail.wordCount > 0;
 
   useEffect(() => {
@@ -60,7 +77,7 @@ export function TrajectoryPage(): ReactNode {
       if (flag.cancelled) return;
       setOpened({});
       setTranslations({});
-      setWords(result.ok ? { kind: "ok", page: result.value } : { kind: "error", message: result.message });
+      setWords(result.ok ? { kind: "ok", page: result.value, book } : { kind: "error", message: result.message });
     })();
     return () => {
       flag.cancelled = true;
@@ -107,6 +124,44 @@ export function TrajectoryPage(): ReactNode {
     })();
   };
 
+  /** Counts and marks a word translated from its open row, without loading the page again. */
+  const markTranslated = (wordId: string): void => {
+    setWords((current) => {
+      if (current.kind !== "ok" || !current.page.words.some((w) => w.id === wordId && !w.translated)) return current;
+      const { page } = current;
+      return {
+        ...current,
+        page: {
+          ...page,
+          words: page.words.map((w) => (w.id === wordId ? { ...w, translated: true } : w)),
+          translatedCount: page.translatedCount + 1,
+        },
+      };
+    });
+  };
+
+  /** Opens the confirmation of an action, or closes it. */
+  const showConfirmation = (action: RunAction | undefined): void => {
+    setConfirming(action);
+    setStartError(undefined);
+  };
+
+  const start = (scope: RunAction): void => {
+    if (starting) return;
+    setStarting(true);
+    setStartError(undefined);
+    void (async () => {
+      const token = await auth.getAccessToken();
+      const result =
+        token === null
+          ? undefined
+          : await startTranslationRun(token, trajectoryId, { scope, ...(book === undefined ? {} : { book }) });
+      setStarting(false);
+      if (result?.ok === true) setConfirming(undefined);
+      else if (result !== undefined) setStartError(result.message);
+    })();
+  };
+
   const translate = (wordId: string): void => {
     const shown = translations[wordId];
     if (shown?.kind === "translating" || (shown?.kind === "done" && shown.again === "translating")) return;
@@ -117,6 +172,7 @@ export function TrajectoryPage(): ReactNode {
       const token = await auth.getAccessToken();
       const result = token === null ? undefined : await translateWord(token, trajectoryId, wordId, { again });
       const translation = result?.ok === true ? result.value.translation : null;
+      if (translation !== null) markTranslated(wordId);
       setTranslations((t) => {
         const current = t[wordId];
         if (current === undefined) return t;
@@ -129,6 +185,7 @@ export function TrajectoryPage(): ReactNode {
   };
 
   const setChoice = (key: "book" | "sort", value: string): void => {
+    if (key === "book") showConfirmation(undefined);
     const next = new URLSearchParams(params);
     next.delete("page");
     if (value === "" || (key === "sort" && value === DEFAULT_WORD_SORT)) next.delete(key);
@@ -229,6 +286,73 @@ export function TrajectoryPage(): ReactNode {
           {detail.wordCount > 0 && words.kind === "error" && <p role="alert">{words.message}</p>}
           {detail.wordCount > 0 && words.kind === "ok" && (
             <>
+              <p>{`${String(words.page.translatedCount)} of ${String(words.page.total)} words translated`}</p>
+              {(() => {
+                const { total, translatedCount } = words.page;
+                // Counts of another book, shown until the chosen one's arrive, cannot be confirmed.
+                const current = words.book === book;
+                const counts = {
+                  missing: { translate: total - translatedCount, replace: 0 },
+                  all: { translate: total, replace: translatedCount },
+                };
+                const actions: { scope: RunAction; label: string }[] = [
+                  { scope: "missing", label: "Translate missing" },
+                  { scope: "all", label: "Translate all" },
+                ];
+                return (
+                  <>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      {actions.map(({ scope, label }) => (
+                        <button
+                          key={scope}
+                          type="button"
+                          style={{ minHeight: 44 }}
+                          disabled={!current || starting || counts[scope].translate === 0}
+                          onClick={() => {
+                            showConfirmation(scope);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {confirming !== undefined && current && (
+                      <div role="group" aria-label="Confirm the translation">
+                        <p>
+                          {`Words to translate: ${String(counts[confirming].translate)}. Translations to replace: ${String(counts[confirming].replace)}.`}
+                        </p>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          <button
+                            type="button"
+                            style={{ minHeight: 44 }}
+                            disabled={starting}
+                            onClick={() => {
+                              start(confirming);
+                            }}
+                          >
+                            Start
+                          </button>
+                          <button
+                            type="button"
+                            style={{ minHeight: 44 }}
+                            disabled={starting}
+                            onClick={() => {
+                              showConfirmation(undefined);
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {startError !== undefined && (
+                      <p role="alert" style={wrap}>
+                        {startError}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
               <table style={{ width: "100%" }}>
                 <thead>
                   <tr>
@@ -258,6 +382,14 @@ export function TrajectoryPage(): ReactNode {
                           >
                             {label}
                           </button>
+                          {w.translated && (
+                            <>
+                              {" "}
+                              <span role="img" aria-label="Translated">
+                                ✓
+                              </span>
+                            </>
+                          )}
                         </td>
                         <td>{w.lookupCount}</td>
                         <td>{w.lastLookedUpAt === null ? "" : formatDate(w.lastLookedUpAt)}</td>
