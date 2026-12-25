@@ -42,7 +42,7 @@
   - Tests: app/api/test/translation-worker.test.ts
   - Notes: `processRunWord` with its success path and end-of-run check, and the SQS handler with batch item failures. A failed call returns `"retry"`; counting tries comes in 1.7.
 
-- [ ] 1.7 Worker counts tries and retries throttled calls
+- [x] 1.7 Worker counts tries and retries throttled calls
   - Depends on: 1.6
   - Scenarios: Word failing three tries counts as failed; Word succeeding on its second try counts as translated; Throttled call is tried again later; Throttled calls do not use up the tries; Failed word without a translation stays missing
   - Files: app/api/src/translation/translate.ts, app/api/src/translation/worker.ts

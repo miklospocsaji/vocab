@@ -1,3 +1,4 @@
+import { TRANSLATION_RUN_MAX_TRIES } from "@vocab/contracts";
 import type { Language, TranslationRunMessage } from "@vocab/contracts";
 import type { Db } from "../db/db.ts";
 import type { Translator } from "../handlers/browse.ts";
@@ -66,14 +67,48 @@ RETURNING word_kindle_id`,
 }
 
 /**
+ * Records a call that brought no translation; a throttled one does not count as a try. The word
+ * counts as failed after its last try, and on its last delivery, or its run would not end.
+ */
+async function recordFailure(
+  db: Db,
+  message: TranslationRunMessage,
+  failure: { throttled: boolean; lastDelivery: boolean },
+  now: number | undefined,
+): Promise<"done" | "retry"> {
+  if (failure.throttled && !failure.lastDelivery) return "retry";
+  return db.transaction(async (tx) => {
+    const word = { r: message.runId, w: message.wordId };
+    const rows = await tx.query<{ tries: number }>(
+      `UPDATE app.translation_run_words SET tries = tries + :counted::int
+WHERE run_id = :r::uuid AND word_kindle_id = :w::text AND state = 'pending'
+RETURNING tries`,
+      { ...word, counted: failure.throttled ? 0 : 1 },
+    );
+    const tries = rows[0]?.tries;
+    // Another delivery finished the word during the call, or its run is gone.
+    if (tries === undefined) return "done";
+    if (tries < TRANSLATION_RUN_MAX_TRIES && !failure.lastDelivery) return "retry";
+    await tx.query(
+      `UPDATE app.translation_run_words SET state = 'failed'
+WHERE run_id = :r::uuid AND word_kindle_id = :w::text AND state = 'pending'`,
+      word,
+    );
+    await recordProgress(tx, message.runId, now);
+    return "done";
+  });
+}
+
+/**
  * Translates one queued word with at most one model call. `"retry"` asks for the message to be
- * delivered again. `now` (epoch milliseconds) replaces the database's clock in tests.
+ * delivered again; on the last delivery (`receiveCount` at `maxReceives`) the word is always
+ * finished. `now` (epoch milliseconds) replaces the database's clock in tests.
  */
 export async function processRunWord(
   db: Db,
   translator: Translator,
   message: TranslationRunMessage,
-  _delivery: { receiveCount: number; maxReceives: number },
+  delivery: { receiveCount: number; maxReceives: number },
   now?: number,
 ): Promise<"done" | "retry"> {
   const { runId, wordId } = message;
@@ -90,7 +125,10 @@ export async function processRunWord(
     pending.word,
     sent.map((s) => s.sentence),
   );
-  if ("kind" in result) return "retry";
+  if ("kind" in result) {
+    const lastDelivery = delivery.receiveCount >= delivery.maxReceives;
+    return recordFailure(db, message, { throttled: result.kind === "throttled", lastDelivery }, now);
+  }
 
   const { answer, inputTokens, outputTokens } = result;
   const translation: TranslationRow = {
