@@ -49,7 +49,7 @@
   - Tests: app/api/test/translation-worker-retries.test.ts
   - Notes: `callModel` gains the `throttled` failure, which the single-word route still answers with 502. A word that does not succeed on its last delivery is marked failed.
 
-- [ ] 1.8 Queue, worker Lambda and run routes in the app stack
+- [x] 1.8 Queue, worker Lambda and run routes in the app stack
   - Depends on: 1.5, 1.7
   - Scenarios: Run routes require the authorizer; Stack defines the queue, dead-letter queue and worker; Worker runs at most five at once; Worker may invoke only the configured model; Only queues and the event source mapping are new resource types
   - Files: infra/src/app/translation-runs.ts, infra/src/app/api.ts, infra/src/app-stack.ts
