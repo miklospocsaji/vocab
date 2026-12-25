@@ -11,7 +11,7 @@ import {
   type WordLookup,
   type WordPageResponse,
 } from "@vocab/contracts";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { Upload } from "./Upload.tsx";
@@ -51,6 +51,30 @@ type Selection = ReadonlyMap<string, boolean>;
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
+/** Sets the confirmation apart from the action buttons above it and the table below it. */
+const confirmationBox = {
+  margin: "16px 0",
+  padding: 16,
+  border: "2px solid #1a56db",
+  borderRadius: 8,
+  background: "#eef4ff",
+  color: "#1a1a1a",
+} as const;
+
+/** The confirmation's main button, filled so that it stands out from "Cancel", and grey when disabled. */
+const startButton = (disabled: boolean) => {
+  const fill = disabled ? "#d1d5db" : "#1a56db";
+  return {
+    minHeight: 44,
+    padding: "0 24px",
+    border: `1px solid ${fill}`,
+    borderRadius: 4,
+    background: fill,
+    color: disabled ? "#4b5563" : "#ffffff",
+    fontWeight: "bold",
+  } as const;
+};
+
 const runStatus = ({ total, translated, failed, endedAt }: TranslationRun): string =>
   endedAt === null
     ? `Translating: ${String(translated + failed)} of ${String(total)}, ${String(failed)} failed`
@@ -74,8 +98,12 @@ export function TrajectoryPage(): ReactNode {
   const [translations, setTranslations] = useState<Record<string, TranslationState>>({});
   const [selection, setSelection] = useState<Selection>(new Map());
   const [selectionBook, setSelectionBook] = useState(book);
-  /** The scope of the run action waiting for its confirmation. */
-  const [confirming, setConfirming] = useState<TranslationRunScope | undefined>(undefined);
+  /** The run action waiting for its confirmation: a new object each time an action is pressed. */
+  const [confirming, setConfirming] = useState<{ scope: TranslationRunScope } | undefined>(undefined);
+  const confirmationRef = useRef<HTMLDivElement>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  /** The button of the action being confirmed. */
+  const confirmedActionRef = useRef<HTMLButtonElement>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | undefined>(undefined);
   /** The trajectory's latest run: null when it never had one, undefined until that is known. */
@@ -235,8 +263,21 @@ export function TrajectoryPage(): ReactNode {
 
   /** Opens the confirmation of an action, or closes it. */
   const showConfirmation = (action: TranslationRunScope | undefined): void => {
-    setConfirming(action);
+    setConfirming(action === undefined ? undefined : { scope: action });
     setStartError(undefined);
+  };
+
+  // Runs once for each press of an action, so no other render takes the focus or scrolls. The whole
+  // box is scrolled to, not only "Start", and "nearest" leaves the page alone when it is on screen.
+  useEffect(() => {
+    if (confirming === undefined) return;
+    startRef.current?.focus({ preventScroll: true });
+    confirmationRef.current?.scrollIntoView({ block: "nearest" });
+  }, [confirming]);
+
+  const cancelConfirmation = (): void => {
+    confirmedActionRef.current?.focus();
+    showConfirmation(undefined);
   };
 
   const start = (scope: TranslationRunScope): void => {
@@ -398,12 +439,17 @@ export function TrajectoryPage(): ReactNode {
                   { scope: "all", label: "Translate all" },
                   { scope: "selected", label: "Translate selected" },
                 ];
+                const confirmed = confirming === undefined ? undefined : counts[confirming.scope];
+                // Unticking can empty a selection whose confirmation is open, and the page can learn of
+                // an unfinished run after it was opened.
+                const startDisabled = starting || running || confirmed?.translate === 0;
                 return (
                   <>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                       {actions.map(({ scope, label }) => (
                         <button
                           key={scope}
+                          ref={confirming?.scope === scope ? confirmedActionRef : undefined}
                           type="button"
                           style={{ minHeight: 44 }}
                           disabled={!current || starting || running || counts[scope].translate === 0}
@@ -415,20 +461,19 @@ export function TrajectoryPage(): ReactNode {
                         </button>
                       ))}
                     </div>
-                    {confirming !== undefined && current && (
-                      <div role="group" aria-label="Confirm the translation">
-                        <p>
-                          {`Words to translate: ${String(counts[confirming].translate)}. Translations to replace: ${String(counts[confirming].replace)}.`}
+                    {confirming !== undefined && confirmed !== undefined && current && (
+                      <div ref={confirmationRef} role="group" aria-label="Confirm the translation" style={confirmationBox}>
+                        <p style={{ margin: "0 0 16px" }}>
+                          {`Words to translate: ${String(confirmed.translate)}. Translations to replace: ${String(confirmed.replace)}.`}
                         </p>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                           <button
+                            ref={startRef}
                             type="button"
-                            style={{ minHeight: 44 }}
-                            // Unticking can empty a selection whose confirmation is open, and the page can
-                            // learn of an unfinished run after it was opened.
-                            disabled={starting || running || counts[confirming].translate === 0}
+                            style={startButton(startDisabled)}
+                            disabled={startDisabled}
                             onClick={() => {
-                              start(confirming);
+                              start(confirming.scope);
                             }}
                           >
                             Start
@@ -437,9 +482,7 @@ export function TrajectoryPage(): ReactNode {
                             type="button"
                             style={{ minHeight: 44 }}
                             disabled={starting}
-                            onClick={() => {
-                              showConfirmation(undefined);
-                            }}
+                            onClick={cancelConfirmation}
                           >
                             Cancel
                           </button>

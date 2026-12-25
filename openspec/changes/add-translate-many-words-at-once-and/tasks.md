@@ -62,7 +62,7 @@
   - Tests: app/web/test/TranslateAgain.test.tsx
   - Notes: the page holds the translation state, so it must keep the old translation, and its sentences' meanings, while the new one is requested.
 
-- [ ] 1.10 Web: translated counts, and Translate missing and Translate all with confirmation
+- [x] 1.10 Web: translated counts, and Translate missing and Translate all with confirmation
   - Depends on: 1.2, 1.5, 1.9
   - Scenarios: Page shows how many words are translated; Translated word is marked for screen readers; Translate missing confirms the untranslated words; Translate all confirms the replacements; Translate missing on the full fixture confirms 640 words; Confirmed action starts the run; Cancelled confirmation starts no run; Actions follow the book filter; Refused start shows the API's message
   - Files: app/web/src/api.ts, app/web/src/TrajectoryPage.tsx
