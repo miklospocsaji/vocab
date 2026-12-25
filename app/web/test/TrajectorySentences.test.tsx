@@ -42,11 +42,13 @@ const entry = (word: string, lookupCount: number) => ({
   lastLookedUpAt: Date.UTC(2021, 2, 3, 12, 0, 0),
   lastBookTitle: "Project Hail Mary",
   otherBookCount: 0,
+  translated: false,
 });
 
 const WORDS = {
   words: [entry("propulsion", 6), entry("carapace", 4), entry("indebted", 3)],
   total: 3,
+  translatedCount: 0,
   page: 1,
 };
 
