@@ -19,14 +19,23 @@ const ORDER: Record<WordSort, string> = {
   az: `w.sort_word COLLATE "C" NULLS LAST, w.word COLLATE "C", w.kindle_id COLLATE "C"`,
 };
 
-export async function countWords(db: Db, trajectoryId: string, bookId: string | null): Promise<number> {
-  const rows = await db.query<{ total: number }>(
-    `SELECT count(DISTINCT word_kindle_id)::int AS total
-FROM app.trajectory_lookups
-WHERE trajectory_id = :t::uuid AND (:book::text IS NULL OR book_kindle_id = :book::text)`,
+/** The number of words matching the book filter, and how many of them have a stored translation. */
+export async function countWords(
+  db: Db,
+  trajectoryId: string,
+  bookId: string | null,
+): Promise<{ total: number; translated: number }> {
+  const rows = await db.query<{ total: number; translated: number }>(
+    `SELECT count(*)::int AS total, count(wt.word_kindle_id)::int AS translated
+FROM (
+  SELECT DISTINCT word_kindle_id
+  FROM app.trajectory_lookups
+  WHERE trajectory_id = :t::uuid AND (:book::text IS NULL OR book_kindle_id = :book::text)
+) w
+LEFT JOIN app.word_translations wt ON wt.trajectory_id = :t::uuid AND wt.word_kindle_id = w.word_kindle_id`,
     { t: trajectoryId, book: bookId },
   );
-  return rows[0]?.total ?? 0;
+  return { total: rows[0]?.total ?? 0, translated: rows[0]?.translated ?? 0 };
 }
 
 export async function listWords(db: Db, trajectoryId: string, query: WordsQuery): Promise<WordEntry[]> {
@@ -38,6 +47,7 @@ export async function listWords(db: Db, trajectoryId: string, query: WordsQuery)
     last_at: number | string | null;
     last_book_title: string | null;
     other_books: number;
+    translated: boolean;
   }>(
     `WITH l AS (
   SELECT kindle_id, word_kindle_id, book_kindle_id, looked_up_at
@@ -51,11 +61,13 @@ export async function listWords(db: Db, trajectoryId: string, query: WordsQuery)
   SELECT DISTINCT ON (word_kindle_id) word_kindle_id, book_kindle_id
   FROM l ORDER BY word_kindle_id, looked_up_at DESC NULLS LAST, kindle_id DESC
 )
-SELECT w.kindle_id AS id, w.word, w.stem, a.lookups, a.last_at, b.title AS last_book_title, a.other_books
+SELECT w.kindle_id AS id, w.word, w.stem, a.lookups, a.last_at, b.title AS last_book_title, a.other_books,
+  wt.word_kindle_id IS NOT NULL AS translated
 FROM agg a
 JOIN last s ON s.word_kindle_id = a.word_kindle_id
 JOIN app.trajectory_words w ON w.trajectory_id = :t::uuid AND w.kindle_id = a.word_kindle_id
 LEFT JOIN app.trajectory_books b ON b.trajectory_id = :t::uuid AND b.kindle_id = s.book_kindle_id
+LEFT JOIN app.word_translations wt ON wt.trajectory_id = :t::uuid AND wt.word_kindle_id = a.word_kindle_id
 ORDER BY ${ORDER[query.sort]}
 LIMIT ${String(WORDS_PAGE_SIZE)} OFFSET (:page::int - 1) * ${String(WORDS_PAGE_SIZE)}`,
     { t: trajectoryId, book: query.book ?? null, page: query.page },
@@ -68,6 +80,7 @@ LIMIT ${String(WORDS_PAGE_SIZE)} OFFSET (:page::int - 1) * ${String(WORDS_PAGE_S
     lastLookedUpAt: r.last_at === null ? null : Number(r.last_at),
     lastBookTitle: r.last_book_title,
     otherBookCount: r.other_books,
+    translated: r.translated,
   }));
 }
 

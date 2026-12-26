@@ -7,6 +7,7 @@ import { Api } from "./app/api.ts";
 import { Auth } from "./app/auth.ts";
 import { databaseAccess } from "./app/database.ts";
 import { Migrations } from "./app/migrations.ts";
+import { TranslationRuns } from "./app/translation-runs.ts";
 import { Web } from "./app/web.ts";
 import { parameters } from "./parameters.ts";
 
@@ -51,6 +52,10 @@ export class AppStack extends Stack {
       retain: prod,
       runtimeConfig: { issuerUrl: auth.issuerUrl, clientId: auth.clientId, cognitoDomain: auth.cognitoDomain },
     });
+    const translationRuns = new TranslationRuns(this, "TranslationRuns", {
+      database,
+      environmentName: props.environmentName,
+    });
     const api = new Api(this, "Api", {
       domainName: environment.api,
       webOrigin: web.url,
@@ -59,6 +64,7 @@ export class AppStack extends Stack {
       commit: props.commit,
       auth,
       environmentName: props.environmentName,
+      translationQueue: translationRuns.queue,
     });
     new Migrations(this, "Migrations", {
       database,

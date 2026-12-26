@@ -40,6 +40,7 @@ type Entry = {
   lastLookedUpAt: number | null;
   lastBookTitle: string | null;
   otherBookCount: number;
+  translated: boolean;
 };
 
 const entry = (word: string, over: Partial<Entry> = {}): Entry => ({
@@ -50,6 +51,7 @@ const entry = (word: string, over: Partial<Entry> = {}): Entry => ({
   lastLookedUpAt: Date.UTC(2021, 2, 3, 12, 0, 0),
   lastBookTitle: "Project Hail Mary",
   otherBookCount: 0,
+  translated: false,
   ...over,
 });
 
@@ -88,7 +90,7 @@ function routedFetch(pages: (page: number) => Entry[], total = 640) {
     if (path.endsWith("/me")) return json({ userId: "u", email: "a@b.co" }, 200);
     if (path.endsWith("/words")) {
       const p = Number(url.searchParams.get("page") ?? "1");
-      return json({ words: pages(p), total, page: p }, 200);
+      return json({ words: pages(p), total, translatedCount: 0, page: p }, 200);
     }
     if (path === `/trajectories/${T1.id}`) return json(detail, 200);
     if (path.endsWith("/trajectories")) return json({ trajectories: [T1] }, 200);

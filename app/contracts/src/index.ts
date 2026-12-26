@@ -46,7 +46,22 @@ export {
   TRANSLATION_MAX_SENTENCES,
   TRANSLATION_MESSAGES,
   TRANSLATION_TIMEOUT_MS,
+  TranslateWordRequest,
   TranslationMeaning,
   WordTranslation,
   WordTranslationResponse,
 } from "./enrichment.ts";
+// Translation runs (change add-translate-many-words-at-once-and).
+export {
+  StartTranslationRunRequest,
+  TRANSLATION_RUN_MAX_SELECTED,
+  TRANSLATION_RUN_MAX_TRIES,
+  TRANSLATION_RUN_MESSAGES,
+  TRANSLATION_RUN_POLL_MS,
+  TRANSLATION_RUN_SCOPES,
+  TRANSLATION_RUN_STALE_MS,
+  TranslationRun,
+  TranslationRunMessage,
+  TranslationRunResponse,
+  TranslationRunScope,
+} from "./translation-runs.ts";

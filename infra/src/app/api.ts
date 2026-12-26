@@ -6,6 +6,7 @@ import { Certificate } from "aws-cdk-lib/aws-certificatemanager";
 import { AaaaRecord, ARecord, RecordTarget, type IHostedZone } from "aws-cdk-lib/aws-route53";
 import { ApiGatewayv2DomainProperties } from "aws-cdk-lib/aws-route53-targets";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
+import type { IQueue } from "aws-cdk-lib/aws-sqs";
 import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 import { nodeFunction } from "../lambda.ts";
@@ -22,6 +23,8 @@ export interface ApiProps {
   readonly database: DatabaseAccess;
   readonly commit: string;
   readonly environmentName: string;
+  /** Where starting a translation run queues its words. */
+  readonly translationQueue: IQueue;
   readonly auth: { readonly issuerUrl: string; readonly clientId: string; readonly userInfoUrl: string };
 }
 
@@ -105,10 +108,15 @@ export class Api extends Construct {
     const browse = nodeFunction(this, "BrowseFunction", {
       entry: "app/api/src/handlers/browse.ts",
       description: "GET /trajectories/{id}, its words and a word's lookups: browses a trajectory",
-      environment: { ...props.database.environment, TRANSLATION_MODEL_ARN: modelArn },
+      environment: {
+        ...props.database.environment,
+        TRANSLATION_MODEL_ARN: modelArn,
+        TRANSLATION_QUEUE_URL: props.translationQueue.queueUrl,
+      },
       timeout: Duration.seconds(30),
     });
     props.database.grant(browse);
+    props.translationQueue.grantSendMessages(browse);
     browse.addToRolePolicy(new PolicyStatement({ actions: ["bedrock:InvokeModel"], resources: [modelArn] }));
     const browseIntegration = new HttpLambdaIntegration("Browse", browse);
     api.addRoutes({ path: "/trajectories/{id}", methods: [HttpMethod.GET], integration: browseIntegration });
@@ -120,6 +128,11 @@ export class Api extends Construct {
     });
     api.addRoutes({
       path: "/trajectories/{id}/words/{wordId}/translation",
+      methods: [HttpMethod.GET, HttpMethod.POST],
+      integration: browseIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/translation-run",
       methods: [HttpMethod.GET, HttpMethod.POST],
       integration: browseIntegration,
     });

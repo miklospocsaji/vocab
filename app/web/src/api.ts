@@ -10,7 +10,10 @@ import {
   WordLookupsResponse,
   WordPageResponse,
   WordTranslationResponse,
+  TranslationRunResponse,
   type CreateTrajectoryRequest,
+  type StartTranslationRunRequest,
+  type TranslateWordRequest,
 } from "@vocab/contracts";
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -112,13 +115,38 @@ export function getWordTranslation(
   );
 }
 
-export function translateWord(token: string, id: string, wordId: string): Promise<ApiResult<WordTranslationResponse>> {
+/** Translates a word; with `again`, anew even if it has a translation, which the new one replaces. */
+export function translateWord(
+  token: string,
+  id: string,
+  wordId: string,
+  { again }: { again: boolean },
+): Promise<ApiResult<WordTranslationResponse>> {
+  const body: TranslateWordRequest | undefined = again ? { again: true } : undefined;
   return call(
     token,
     "POST",
     `/trajectories/${encodeURIComponent(id)}/words/${encodeURIComponent(wordId)}/translation`,
-    undefined,
+    body,
     (j) => WordTranslationResponse.parse(j),
+  );
+}
+
+/** Reads the trajectory's latest translation run; its `run` is null when there never was one. */
+export function getTranslationRun(token: string, id: string): Promise<ApiResult<TranslationRunResponse>> {
+  return call(token, "GET", `/trajectories/${encodeURIComponent(id)}/translation-run`, undefined, (j) =>
+    TranslationRunResponse.parse(j),
+  );
+}
+
+/** Starts a translation run of the trajectory's words; a refusal carries the API's message. */
+export function startTranslationRun(
+  token: string,
+  id: string,
+  body: StartTranslationRunRequest,
+): Promise<ApiResult<TranslationRunResponse>> {
+  return call(token, "POST", `/trajectories/${encodeURIComponent(id)}/translation-run`, body, (j) =>
+    TranslationRunResponse.parse(j),
   );
 }
 
