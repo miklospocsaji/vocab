@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Migrations for practice sets, sessions and answers
+- [x] 1.1 Migrations for practice sets, sessions and answers
   - Scenarios: Practice tables come from new migrations; Database rejects a second answer for a word of a session; Database rejects a second unfinished session of a set; Deleting a trajectory deletes its practice data
   - Files: app/api/src/migrations/0010-create-practice-sets.ts, app/api/src/migrations/0011-create-practice-sessions.ts, app/api/src/migrations/0012-create-practice-answers.ts, app/api/src/migrations/index.ts
   - Tests: app/api/test/practice-migration.test.ts
