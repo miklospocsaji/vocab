@@ -1,7 +1,11 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
+import { CreatePracticeSetRequest, PRACTICE_MESSAGES, PracticeSet } from "@vocab/contracts";
 import type { PracticeChooser } from "@vocab/contracts";
 import { randomPracticeChooser } from "../../../domain/src/index.ts";
+import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
+import { createPracticeSet } from "../practice/sets.ts";
+import { getOwnTrajectory } from "../uploads.ts";
 
 // The practice routes (change add-practise-a-trajectory-s-words).
 
@@ -9,6 +13,25 @@ export interface PracticeHandlerResult {
   readonly statusCode: number;
   readonly headers: Record<string, string>;
   readonly body: string;
+}
+
+const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function json(statusCode: number, value: unknown): PracticeHandlerResult {
+  return { statusCode, headers: HEADERS, body: JSON.stringify(value) };
+}
+
+function error(statusCode: number, message: string): PracticeHandlerResult {
+  return json(statusCode, { message });
+}
+
+function parseBody(body: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(body) as unknown };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export interface PracticeRequest {
@@ -19,15 +42,47 @@ export interface PracticeRequest {
   body?: string;
 }
 
-export function handlePractice(
-  _db: Db,
-  _caller: { sub: string },
-  _request: PracticeRequest,
-  _chooser: PracticeChooser = randomPracticeChooser,
+export async function handlePractice(
+  db: Db,
+  caller: { sub: string },
+  request: PracticeRequest,
+  chooser: PracticeChooser = randomPracticeChooser,
 ): Promise<PracticeHandlerResult> {
-  return Promise.reject(new Error("not implemented"));
+  try {
+    const { id } = request;
+    if (id === undefined || !UUID.test(id)) return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+    const trajectory = await getOwnTrajectory(db, caller.sub, id);
+    if (trajectory === undefined) return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+    if (request.routeKey === "POST /trajectories/{id}/practice-sets") {
+      const raw = parseBody(request.body ?? "");
+      if (!raw.ok) return error(400, "The request body must be JSON");
+      const parsed = CreatePracticeSetRequest.safeParse(raw.value);
+      if (!parsed.success) return error(400, parsed.error.issues[0]?.message ?? "Invalid request");
+      const set = await createPracticeSet(db, trajectory.id, parsed.data, chooser);
+      if (set === undefined) return error(400, PRACTICE_MESSAGES.notEnoughWords);
+      return json(201, PracticeSet.parse(set));
+    }
+    return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+  } catch (cause) {
+    console.error("Unexpected error", cause);
+    return error(500, "internal error");
+  }
 }
 
-export function handler(_event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<PracticeHandlerResult> {
-  return Promise.reject(new Error("not implemented"));
+// Built once per container, on the first request.
+let db: Db | undefined;
+
+export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<PracticeHandlerResult> {
+  db ??= createDataApiDb(dataApiConfigFromEnv(process.env));
+  const sub = event.requestContext.authorizer.jwt.claims["sub"];
+  if (typeof sub !== "string" || sub === "") return error(500, "internal error");
+  const request: PracticeRequest = { routeKey: event.routeKey };
+  for (const key of ["id", "setId", "sessionId"] as const) {
+    const value = event.pathParameters?.[key];
+    if (value !== undefined) request[key] = value;
+  }
+  if (event.body !== undefined) {
+    request.body = event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body;
+  }
+  return handlePractice(db, { sub }, request);
 }

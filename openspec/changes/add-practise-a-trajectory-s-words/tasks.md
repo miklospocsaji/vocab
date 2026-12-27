@@ -12,7 +12,7 @@
   - Tests: app/domain/test/practice-choose.test.ts
   - Notes: `shuffle` and `randomPracticeChooser`. The only code that makes a random choice.
 
-- [ ] 1.3 Create a practice set
+- [x] 1.3 Create a practice set
   - Depends on: 1.1, 1.2
   - Scenarios: Set of all translated words holds each word once; Only translated words are chosen; More words than are translated is refused; Set of 100 words is the largest; Number that is not a whole number of at least 1 is refused; Set without a name is named after its size; Practice set name is trimmed; Blank or too long set name is refused; Later uploads and translations leave a set unchanged
   - Files: app/api/src/practice/sets.ts, app/api/src/handlers/practice.ts
