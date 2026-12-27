@@ -5,6 +5,7 @@ import {
   CreatePracticeSetRequest,
   PRACTICE_MESSAGES,
   PracticeSession,
+  PracticeSessionState,
   PracticeSet,
   PracticeSetListResponse,
 } from "@vocab/contracts";
@@ -12,7 +13,7 @@ import type { PracticeChooser } from "@vocab/contracts";
 import { randomPracticeChooser } from "../../../domain/src/index.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
-import { answerWord, getSession, startSession } from "../practice/sessions.ts";
+import { answerWord, endSession, getSession, startSession } from "../practice/sessions.ts";
 import { createPracticeSet, listPracticeSets } from "../practice/sets.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 
@@ -104,6 +105,12 @@ export async function handlePractice(
       if (answered === "word-not-in-session") return error(400, PRACTICE_MESSAGES.wordNotInSession);
       if (answered === "ended") return error(409, PRACTICE_MESSAGES.sessionEnded);
       return json(200, AnswerPracticeWordResponse.parse(answered));
+    }
+    if (request.routeKey === "POST /trajectories/{id}/practice-sessions/{sessionId}/end") {
+      if (sessionId === undefined || !UUID.test(sessionId)) return error(404, notFound);
+      const state = await endSession(db, trajectory.id, sessionId);
+      if (state === undefined) return error(404, notFound);
+      return json(200, PracticeSessionState.parse(state));
     }
     return error(404, notFound);
   } catch (cause) {

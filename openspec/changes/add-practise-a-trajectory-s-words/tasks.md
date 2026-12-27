@@ -40,7 +40,7 @@
   - Tests: app/api/test/practice-answers.test.ts
   - Notes: `answerWord`. An invalid body gets 404 before 400 when the session cannot be read. Tests end a session early directly in the database.
 
-- [ ] 1.7 End a practice session early
+- [x] 1.7 End a practice session early
   - Depends on: 1.6
   - Scenarios: Ending early leaves words unanswered; Ending twice keeps the first end time; Starting after the end gives a new session; Another user's session gets 404
   - Files: app/api/src/practice/sessions.ts, app/api/src/handlers/practice.ts

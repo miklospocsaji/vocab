@@ -199,6 +199,29 @@ WHERE id = :s::uuid AND NOT EXISTS (
 }
 
 /**
+ * Ends the session, and leaves its words without an answer unanswered. A session that has ended
+ * keeps its end time. Undefined when the trajectory has no such session.
+ */
+export async function endSession(
+  db: Db,
+  trajectoryId: string,
+  sessionId: string,
+): Promise<PracticeSessionState | undefined> {
+  return db.transaction(async (tx) => {
+    // The lock makes the end wait for an answer on its way, which may end the session itself.
+    const sessions = await tx.query<{ id: string }>(`SELECT s.id ${FROM_READABLE_SESSION} FOR UPDATE OF s`, {
+      s: sessionId,
+      t: trajectoryId,
+    });
+    if (sessions.length === 0) return undefined;
+    await tx.query("UPDATE app.practice_sessions SET ended_at = coalesce(ended_at, now()) WHERE id = :s::uuid", {
+      s: sessionId,
+    });
+    return readState(tx, sessionId);
+  });
+}
+
+/**
  * The end time and the counts of a session. It does not check whose session it is: callers find
  * the session under its trajectory first.
  */
