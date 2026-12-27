@@ -1,0 +1,483 @@
+import {
+  AnswerPracticeWordRequest,
+  AnswerPracticeWordResponse,
+  PracticeSession,
+  PracticeSessionState,
+  type PracticeAnswerResult,
+  type PracticeSessionWord,
+} from "@vocab/contracts";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App.tsx";
+import { AuthProvider } from "../src/AuthProvider.tsx";
+import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+
+const API = "https://api.example.invalid";
+const CONFIG = {
+  issuerUrl: "https://cognito-idp.eu-central-1.amazonaws.com/pool-1",
+  clientId: "client-1",
+  cognitoDomain: "vocab-test.auth.eu-central-1.amazoncognito.com",
+};
+const TRAJECTORY_ID = "11111111-1111-4111-8111-111111111111";
+const SET_ID = "22222222-2222-4222-8222-222222222222";
+const SESSION_ID = "33333333-3333-4333-8333-333333333333";
+const SESSION_PATH = `/trajectories/${TRAJECTORY_ID}/practice-sessions/${SESSION_ID}`;
+const READ = `GET ${SESSION_PATH}`;
+const ANSWER = `POST ${SESSION_PATH}/answers`;
+const END = `POST ${SESSION_PATH}/end`;
+const STARTED_AT = Date.UTC(2026, 0, 2);
+const ENDED_AT = STARTED_AT + 60_000;
+
+const SAVING_FAILED = "Saving failed. Try again.";
+/** The API may take 30 seconds; the page gives up on the end after 35. */
+const API_LIMIT_MS = 30_000;
+const PAGE_LIMIT_MS = 35_000;
+
+type Word = PracticeSessionWord;
+
+/** An unanswered word with a sentence, whose meaning is "<word>-translated". */
+const practiceWord = (word: string): Word => ({
+  wordId: `en:${word}`,
+  word,
+  translation: { lemma: word, meanings: [{ partOfSpeech: "noun", translations: [`${word}-translated`], hint: null }] },
+  sentence: `A sentence with ${word} in it.`,
+  answer: null,
+});
+
+const answered = (word: Word, result: PracticeAnswerResult, hintUsed: boolean): Word => ({
+  ...word,
+  answer: { wordId: word.wordId, hintUsed, result, answerMs: 1_000, answeredAt: STARTED_AT + 1_000 },
+});
+
+const [THIMBLE, GOSSAMER, ABHORS, BRISK] = [
+  practiceWord("thimble"),
+  practiceWord("gossamer"),
+  practiceWord("abhors"),
+  practiceWord("brisk"),
+] as const;
+const FOUR_WORDS: Word[] = [THIMBLE, GOSSAMER, ABHORS, BRISK];
+
+/** What the API does with a request: do it, answer an error, break the connection, or never answer. */
+type Reply = "ok" | "error" | "offline" | "silent";
+
+type Server = {
+  words: Word[];
+  endedAt: number | null;
+  /** What happens to the next answers, in order; every later answer is stored. */
+  answerReplies: Reply[];
+  /** What happens to the next requests to end the session, in order; every later one ends it. */
+  endReplies: Reply[];
+  /** Every request to a practice route, as "<method> <path>". */
+  requests: string[];
+};
+
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const resultOf = (words: readonly Word[]): PracticeSession["result"] => {
+  const answers = words.flatMap((w) => (w.answer === null ? [] : [w.answer]));
+  const count = (result: PracticeAnswerResult): number => answers.filter((a) => a.result === result).length;
+  return {
+    words: words.length,
+    answered: answers.length,
+    right: count("right"),
+    wrong: count("wrong"),
+    dontKnow: count("dont-know"),
+    hints: answers.filter((a) => a.hintUsed).length,
+  };
+};
+
+/** The API with one session of `words`. */
+function serve(words: Word[], start: Partial<Pick<Server, "endedAt" | "answerReplies" | "endReplies">> = {}): Server {
+  const server: Server = { words, endedAt: null, answerReplies: [], endReplies: [], requests: [], ...start };
+
+  const store = (request: AnswerPracticeWordRequest): Response => {
+    const known = server.words.find((w) => w.wordId === request.wordId);
+    if (known === undefined) return json({ message: "The word is not in this practice session" }, 400);
+    if (known.answer === null && server.endedAt !== null) return json({ message: "This practice session has ended" }, 409);
+    const answer = known.answer ?? { ...request, answeredAt: ENDED_AT };
+    server.words = server.words.map((w) => (w === known ? { ...w, answer } : w));
+    if (server.words.every((w) => w.answer !== null)) server.endedAt ??= ENDED_AT;
+    const session = { endedAt: server.endedAt, result: resultOf(server.words) };
+    return json(AnswerPracticeWordResponse.parse({ answer, session }));
+  };
+
+  const end = (): Response => {
+    server.endedAt ??= ENDED_AT;
+    return json(PracticeSessionState.parse({ endedAt: server.endedAt, result: resultOf(server.words) }));
+  };
+
+  const respond = (reply: Reply, ok: () => Response, signal: AbortSignal | null | undefined): Promise<Response> => {
+    switch (reply) {
+      case "ok":
+        return Promise.resolve(ok());
+      case "error":
+        return Promise.resolve(json({ message: "The database is away" }, 500));
+      case "offline":
+        return Promise.reject(new TypeError("Failed to fetch"));
+      case "silent":
+        // As a real fetch: it stays open until the page aborts it.
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        });
+    }
+  };
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>((input, init) => {
+      const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost")
+        .pathname;
+      const request = `${init?.method ?? "GET"} ${path}`;
+      if (path.endsWith("/config.json")) return Promise.resolve(json(CONFIG));
+      if (path.endsWith("/me")) return Promise.resolve(json({ userId: "u", email: "a@b.co" }));
+      if (path.includes("/practice-")) server.requests.push(request);
+      if (request === READ) {
+        return Promise.resolve(
+          json(
+            PracticeSession.parse({
+              id: SESSION_ID,
+              setId: SET_ID,
+              startedAt: STARTED_AT,
+              endedAt: server.endedAt,
+              words: server.words,
+              result: resultOf(server.words),
+            }),
+          ),
+        );
+      }
+      if (request === ANSWER) {
+        const body = AnswerPracticeWordRequest.parse(JSON.parse(typeof init?.body === "string" ? init.body : "null"));
+        return respond(server.answerReplies.shift() ?? "ok", () => store(body), init?.signal);
+      }
+      if (request === END) return respond(server.endReplies.shift() ?? "ok", end, init?.signal);
+      return Promise.resolve(json({ message: `Unexpected request ${request}` }, 500));
+    }),
+  );
+  return server;
+}
+
+/** Lets the page's clock run on by `ms`, with everything that is due meanwhile. */
+const pass = (ms: number): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+/** Lets requests and renders finish until `check` holds, without moving the page's clock. */
+async function until(check: () => void): Promise<void> {
+  for (let round = 0; round < 50; round += 1) {
+    try {
+      check();
+      return;
+    } catch {
+      await pass(0);
+    }
+  }
+  check();
+}
+
+/** Lets everything finish that needs no time, before a check that something did not happen. */
+const settle = async (): Promise<void> => {
+  for (let round = 0; round < 10; round += 1) await pass(0);
+};
+
+/** Opens the session's page; returns what closes it. */
+function openPage(): () => void {
+  const createClient = (() =>
+    ({
+      getUser: vi.fn(() => Promise.resolve({ access_token: "tok-1", expired: false })),
+      signinRedirect: vi.fn(() => Promise.resolve()),
+      signinCallback: vi.fn(() => Promise.resolve(undefined)),
+      signinSilent: vi.fn(() => Promise.resolve(null)),
+      signoutRedirect: vi.fn(() => Promise.resolve()),
+      removeUser: vi.fn(() => Promise.resolve()),
+      events: { addSilentRenewError: vi.fn(() => () => undefined) },
+    }) as unknown as AuthClient) satisfies CreateAuthClient;
+  const { unmount } = render(
+    <MemoryRouter initialEntries={[`/trajectories/${TRAJECTORY_ID}/practice/${SESSION_ID}`]}>
+      <AuthProvider createClient={createClient}>
+        <App />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+  return unmount;
+}
+
+const button = (name: string): HTMLElement => screen.getByRole("button", { name });
+
+/** Presses a button that is on screen; as in a browser, pressing a disabled one does nothing. */
+const press = (name: string): void => {
+  fireEvent.click(button(name));
+};
+
+/** Waits for an unanswered word of the session. */
+const expectWord = (word: string, progress: string): Promise<void> =>
+  until(() => {
+    expect(screen.getByText(word)).toBeInTheDocument();
+    expect(screen.getByText(progress)).toBeInTheDocument();
+    expect(button("Got it")).toBeInTheDocument();
+  });
+
+const expectFailure = (): Promise<void> =>
+  until(() => {
+    expect(screen.getByRole("alert")).toHaveTextContent(SAVING_FAILED);
+  });
+
+/** Waits for the result, which is all the page shows then, with the link back to the trajectory. */
+async function expectResult(result: string): Promise<void> {
+  await until(() => {
+    expect(screen.getByText(result)).toBeInTheDocument();
+  });
+  const links = screen.getAllByRole("link");
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([`/trajectories/${TRAJECTORY_ID}`]);
+  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(screen.queryByText(/^\d+ of \d+$/)).not.toBeInTheDocument();
+  for (const { word } of FOUR_WORDS) expect(document.body.textContent).not.toContain(word);
+  expect(document.body.textContent).not.toContain(SAVING_FAILED);
+}
+
+beforeEach(() => {
+  vi.stubEnv("VITE_API_URL", API);
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+// Every case of a scenario is inside its one test: each test here is named after a scenario.
+describe("Result on the practice page", () => {
+  it("Scenario: Last word shows the result", async () => {
+    const answerFirstTwo = async (): Promise<void> => {
+      await expectWord("thimble", "1 of 4");
+      press("Got it");
+      press("I was right");
+      await expectWord("gossamer", "2 of 4");
+      press("Hint");
+      press("Got it");
+      press("I was right");
+      await expectWord("abhors", "3 of 4");
+    };
+    const result = "4 of 4 words: 2 right, 1 wrong, 1 don't know, 1 hint";
+
+    // The last word is judged: the result follows once the answer is stored.
+    const judgedLast = serve(FOUR_WORDS);
+    const close = openPage();
+    await answerFirstTwo();
+    press("Don't know");
+    await until(() => {
+      expect(button("Next")).toBeEnabled();
+    });
+    press("Next");
+    await expectWord("brisk", "4 of 4");
+    press("Got it");
+    press("I was wrong");
+    await expectResult(result);
+    expect(judgedLast.requests).toEqual([READ, ANSWER, ANSWER, ANSWER, ANSWER]);
+    close();
+
+    // The last word is not known: the session has ended, but the meaning stays until "Next".
+    const unknownLast = serve(FOUR_WORDS);
+    openPage();
+    await answerFirstTwo();
+    press("Got it");
+    press("I was wrong");
+    await expectWord("brisk", "4 of 4");
+    press("Don't know");
+    await until(() => {
+      expect(unknownLast.endedAt).toBe(ENDED_AT);
+      expect(button("Next")).toBeEnabled();
+    });
+    await settle();
+    expect(screen.getByText(/brisk-translated/)).toBeInTheDocument();
+    expect(screen.queryByText(result)).not.toBeInTheDocument();
+    press("Next");
+    await expectResult(result);
+    expect(unknownLast.requests).toEqual([READ, ANSWER, ANSWER, ANSWER, ANSWER]);
+  });
+
+  it("Scenario: End Practice shows the result so far", async () => {
+    const result = "1 of 4 words: 1 right, 0 wrong, 0 don't know, 0 hints";
+    // A failed end can be pressed again.
+    for (const reply of ["ok", "error", "offline", "silent"] as const) {
+      const server = serve(FOUR_WORDS, { endReplies: [reply] });
+      const close = openPage();
+      await expectWord("thimble", "1 of 4");
+      press("Got it");
+      press("I was right");
+      await expectWord("gossamer", "2 of 4");
+      expect(server.endedAt).toBeNull();
+      press("End Practice");
+      await until(() => {
+        expect(server.requests).toEqual([READ, ANSWER, END]);
+      });
+      if (reply !== "ok") {
+        if (reply === "silent") {
+          // The API may still answer within its own limit; only then does the page give up.
+          await pass(API_LIMIT_MS);
+          expect(screen.queryByText(SAVING_FAILED)).not.toBeInTheDocument();
+          await pass(PAGE_LIMIT_MS - API_LIMIT_MS);
+        }
+        await expectFailure();
+        await expectWord("gossamer", "2 of 4");
+        expect(button("End Practice")).toBeEnabled();
+        press("End Practice");
+      }
+      await expectResult(result);
+      expect(server.endedAt).toBe(ENDED_AT);
+      expect(server.requests).toEqual(reply === "ok" ? [READ, ANSWER, END] : [READ, ANSWER, END, END]);
+      close();
+    }
+  });
+
+  it("Scenario: Hint of an unanswered word is not counted", async () => {
+    const result = "0 of 4 words: 0 right, 0 wrong, 0 don't know, 0 hints";
+    const notJudged = serve(FOUR_WORDS);
+    const close = openPage();
+    await expectWord("thimble", "1 of 4");
+    press("Hint");
+    press("Got it");
+    press("End Practice");
+    await expectResult(result);
+    expect(notJudged.requests).toEqual([READ, END]);
+    close();
+
+    // Judged, but never stored: the word is not answered either.
+    const notStored = serve(FOUR_WORDS, { answerReplies: ["error"] });
+    openPage();
+    await expectWord("thimble", "1 of 4");
+    press("Hint");
+    press("Got it");
+    press("I was right");
+    await expectFailure();
+    press("End Practice");
+    await expectResult(result);
+    expect(notStored.requests).toEqual([READ, ANSWER, END]);
+  });
+
+  it("Scenario: Ended session's page shows its result", async () => {
+    const sessions = [
+      {
+        words: [
+          answered(THIMBLE, "right", true),
+          answered(GOSSAMER, "wrong", true),
+          answered(ABHORS, "dont-know", false),
+          answered(BRISK, "dont-know", false),
+        ],
+        result: "4 of 4 words: 1 right, 1 wrong, 2 don't know, 2 hints",
+      },
+      // Ended early: its unanswered words cannot be answered any more.
+      {
+        words: [answered(THIMBLE, "right", true), GOSSAMER, ABHORS, BRISK],
+        result: "1 of 4 words: 1 right, 0 wrong, 0 don't know, 1 hint",
+      },
+    ];
+    for (const { words, result } of sessions) {
+      const server = serve(words, { endedAt: ENDED_AT });
+      const close = openPage();
+      await expectResult(result);
+      close();
+      const closeReloaded = openPage();
+      await expectResult(result);
+      expect(server.requests).toEqual([READ, READ]);
+      closeReloaded();
+    }
+  });
+
+  it("Scenario: Practice page fits a phone", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    // user-event waits for timers of its own, so here the clock runs.
+    vi.useRealTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+    const tap = (name: string): Promise<unknown> => user.pointer({ keys: "[TouchA]", target: button(name) });
+
+    const longWord = "x".repeat(60);
+    const sentence = `${longWord} `.repeat(9).slice(0, 499) + ".";
+    expect(sentence).toHaveLength(500);
+    const long: Word = {
+      wordId: `en:${longWord}`,
+      word: longWord,
+      translation: {
+        lemma: `${longWord}y`,
+        meanings: Array.from({ length: 5 }, (_, i) => ({
+          partOfSpeech: "noun" as const,
+          translations: [`${"m".repeat(60)}${String(i + 1)}`, "n".repeat(60)],
+          hint: "h".repeat(60),
+        })),
+      },
+      sentence,
+      answer: null,
+    };
+
+    // The test DOM has no layout, so this checks the styles that decide the widths and the tap targets.
+    const expectFitsPhone = (): void => {
+      for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
+        for (const width of [el.style.width, el.style.minWidth]) {
+          if (width.endsWith("px")) expect(parseFloat(width)).toBeLessThanOrEqual(390);
+        }
+        expect(Number(el.getAttribute("width") ?? "0")).toBeLessThanOrEqual(390);
+        expect(el.style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
+        if (el.style.display === "flex" && el.children.length > 1) expect(el.style.flexWrap).toBe("wrap");
+        // Text without a space to break at wraps anywhere; the style is inherited.
+        const ownText = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
+        if (/\S{30}/.test(ownText)) {
+          expect(el.closest('[style*="overflow-wrap: anywhere"]'), `"${ownText.slice(0, 40)}…" wraps`).not.toBeNull();
+        }
+      }
+      for (const control of [...screen.queryAllByRole("button"), ...screen.queryAllByRole("link")]) {
+        expect(control).toBeVisible();
+        expect(parseFloat(control.style.minHeight)).toBeGreaterThanOrEqual(44);
+        // A minimum height has no effect on an inline element, which a link is by default.
+        expect(getComputedStyle(control).display).not.toBe("inline");
+      }
+    };
+    const untilEnabled = (name: string): Promise<void> =>
+      until(() => {
+        expect(button(name)).toBeEnabled();
+      });
+
+    serve([long, { ...long, wordId: "en:second" }], { answerReplies: ["error"] });
+    const close = openPage();
+    await untilEnabled("Hint");
+    expect(screen.getByText(longWord)).toBeInTheDocument();
+    expectFitsPhone();
+    await tap("Hint");
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expectFitsPhone();
+    await tap("Don't know");
+    await expectFailure();
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expectFitsPhone();
+    await tap("Next");
+    await untilEnabled("Got it");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    await tap("Got it");
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expectFitsPhone();
+    await tap("I was right");
+    await until(() => {
+      expect(screen.getByText("2 of 2 words: 1 right, 0 wrong, 1 don't know, 1 hint")).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expectFitsPhone();
+    close();
+
+    // "End Practice" can be tapped too.
+    serve([long, { ...long, wordId: "en:second" }]);
+    openPage();
+    await untilEnabled("End Practice");
+    await tap("End Practice");
+    await until(() => {
+      expect(screen.getByText("0 of 2 words: 0 right, 0 wrong, 0 don't know, 0 hints")).toBeInTheDocument();
+    });
+    expectFitsPhone();
+  });
+});
