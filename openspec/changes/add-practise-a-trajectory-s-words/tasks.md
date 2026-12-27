@@ -6,7 +6,7 @@
   - Tests: app/api/test/practice-migration.test.ts
   - Notes: 0010 and 0011 each use one `DO` block, as 0009 does. Earlier migration files and `deleteTrajectory` do not change.
 
-- [ ] 1.2 Random practice chooser in the domain package
+- [x] 1.2 Random practice chooser in the domain package
   - Scenarios: Every translated word is equally likely
   - Files: app/domain/src/practice/choose.ts, app/domain/src/index.ts
   - Tests: app/domain/test/practice-choose.test.ts
