@@ -47,7 +47,7 @@
   - Tests: app/api/test/practice-end.test.ts
   - Notes: `endSession` and the `/end` route.
 
-- [ ] 1.8 Delete a practice set, and 404 on every route for what the caller cannot reach
+- [x] 1.8 Delete a practice set, and 404 on every route for what the caller cannot reach
   - Depends on: 1.7
   - Scenarios: Deleted set is gone but its answers are kept; Another user's practice sets get 404; Another user's ids under the caller's own trajectory get 404; Unknown practice ids get 404; Deleted set cannot be practised
   - Files: app/api/src/practice/sets.ts, app/api/src/practice/sessions.ts, app/api/src/handlers/practice.ts

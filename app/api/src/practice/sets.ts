@@ -94,3 +94,16 @@ SELECT :s::uuid, :t::uuid, id FROM jsonb_array_elements_text(:ids::jsonb) AS id`
     };
   });
 }
+
+/**
+ * Marks the set as deleted, which hides it and its sessions from every route and keeps its answers.
+ * False when the trajectory has no such set.
+ */
+export async function deletePracticeSet(db: Db, trajectoryId: string, setId: string): Promise<boolean> {
+  const rows = await db.query<{ id: string }>(
+    `UPDATE app.practice_sets SET deleted_at = now()
+WHERE id = :p::uuid AND trajectory_id = :t::uuid AND deleted_at IS NULL RETURNING id`,
+    { p: setId, t: trajectoryId },
+  );
+  return rows.length > 0;
+}

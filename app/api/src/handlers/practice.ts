@@ -14,7 +14,7 @@ import { randomPracticeChooser } from "../../../domain/src/index.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
 import { answerWord, endSession, getSession, startSession } from "../practice/sessions.ts";
-import { createPracticeSet, listPracticeSets } from "../practice/sets.ts";
+import { createPracticeSet, deletePracticeSet, listPracticeSets } from "../practice/sets.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 
 // The practice routes (change add-practise-a-trajectory-s-words).
@@ -78,6 +78,11 @@ export async function handlePractice(
       const set = await createPracticeSet(db, trajectory.id, parsed.data, chooser);
       if (set === undefined) return error(400, PRACTICE_MESSAGES.notEnoughWords);
       return json(201, PracticeSet.parse(set));
+    }
+    if (request.routeKey === "DELETE /trajectories/{id}/practice-sets/{setId}") {
+      if (setId === undefined || !UUID.test(setId)) return error(404, PRACTICE_MESSAGES.setNotFound);
+      if (!(await deletePracticeSet(db, trajectory.id, setId))) return error(404, PRACTICE_MESSAGES.setNotFound);
+      return { statusCode: 204, headers: HEADERS, body: "" };
     }
     if (request.routeKey === "POST /trajectories/{id}/practice-sets/{setId}/sessions") {
       if (setId === undefined || !UUID.test(setId)) return error(404, PRACTICE_MESSAGES.setNotFound);
