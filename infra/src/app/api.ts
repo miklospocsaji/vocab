@@ -137,6 +137,46 @@ export class Api extends Construct {
       integration: browseIntegration,
     });
 
+    // Apart from Browse, so that practising has no permission to call the translation model.
+    const practice = nodeFunction(this, "PracticeFunction", {
+      entry: "app/api/src/handlers/practice.ts",
+      description: "/trajectories/{id}/practice-sets and practice-sessions: practises a trajectory's words",
+      environment: { ...props.database.environment },
+      timeout: Duration.seconds(30),
+    });
+    props.database.grant(practice);
+    const practiceIntegration = new HttpLambdaIntegration("Practice", practice);
+    api.addRoutes({
+      path: "/trajectories/{id}/practice-sets",
+      methods: [HttpMethod.GET, HttpMethod.POST],
+      integration: practiceIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/practice-sets/{setId}",
+      methods: [HttpMethod.DELETE],
+      integration: practiceIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/practice-sets/{setId}/sessions",
+      methods: [HttpMethod.POST],
+      integration: practiceIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/practice-sessions/{sessionId}",
+      methods: [HttpMethod.GET],
+      integration: practiceIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/practice-sessions/{sessionId}/answers",
+      methods: [HttpMethod.POST],
+      integration: practiceIntegration,
+    });
+    api.addRoutes({
+      path: "/trajectories/{id}/practice-sessions/{sessionId}/end",
+      methods: [HttpMethod.POST],
+      integration: practiceIntegration,
+    });
+
     const target = RecordTarget.fromAlias(
       new ApiGatewayv2DomainProperties(domain.regionalDomainName, domain.regionalHostedZoneId),
     );

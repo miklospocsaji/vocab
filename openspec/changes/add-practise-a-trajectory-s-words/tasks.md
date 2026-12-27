@@ -54,7 +54,7 @@
   - Tests: app/api/test/practice-delete.test.ts
   - Notes: `deletePracticeSet` marks the set as deleted. `sessions.ts` changes only if a query misses the shared condition.
 
-- [ ] 1.9 Practice Lambda and routes in the app stack
+- [x] 1.9 Practice Lambda and routes in the app stack
   - Depends on: 1.8
   - Scenarios: Practice routes require the authorizer; Practice adds no new resource type
   - Files: infra/src/app/api.ts
