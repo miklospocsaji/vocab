@@ -42,6 +42,30 @@ function TranslateButton({
   );
 }
 
+/** The word's lemma, when it differs from the word, and its numbered meanings. */
+export function TranslationMeanings({
+  word,
+  translation,
+}: {
+  word: string | null;
+  translation: Pick<WordTranslation, "lemma" | "meanings">;
+}): ReactNode {
+  return (
+    <>
+      {word !== null && word.toLowerCase() !== translation.lemma.toLowerCase() && (
+        <p style={wrap}>{`${word} → ${translation.lemma}`}</p>
+      )}
+      <ol style={{ paddingLeft: 0, listStyle: "none" }}>
+        {translation.meanings.map((m, i) => (
+          <li key={i} style={wrap}>
+            {`${String(i + 1)}. ${m.partOfSpeech} ${m.translations.join(", ")}${m.hint === null ? "" : ` (${m.hint})`}`}
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
 export function TranslationPanel({
   word,
   state,
@@ -55,16 +79,7 @@ export function TranslationPanel({
   if (state.kind === "done") {
     return (
       <div style={wrap}>
-        {word !== null && word.toLowerCase() !== state.translation.lemma.toLowerCase() && (
-          <p>{`${word} → ${state.translation.lemma}`}</p>
-        )}
-        <ol style={{ paddingLeft: 0, listStyle: "none" }}>
-          {state.translation.meanings.map((m, i) => (
-            <li key={i} style={wrap}>
-              {`${String(i + 1)}. ${m.partOfSpeech} ${m.translations.join(", ")}${m.hint === null ? "" : ` (${m.hint})`}`}
-            </li>
-          ))}
-        </ol>
+        <TranslationMeanings word={word} translation={state.translation} />
         <TranslateButton label="Translate again" request={state.again} onTranslate={onTranslate} />
       </div>
     );

@@ -61,7 +61,7 @@
   - Tests: infra/test/practice-routes.test.ts
   - Notes: `PracticeFunction` with a 30-second timeout and the database grant only. The tests also check that it has no Bedrock permission.
 
-- [ ] 1.10 Web: practice page shows one word with its hint and meaning
+- [x] 1.10 Web: practice page shows one word with its hint and meaning
   - Scenarios: Practice page of an unreadable session shows not found; Word is shown alone with its buttons; Button colours come with readable text; Hint shows the newest sentence; Word without a sentence has no Hint; Got it asks whether the thought was right; Don't know shows the meaning and Next; Meaning is shown as on the trajectory page; Shown sentence stays with the meaning
   - Files: app/web/src/PracticePage.tsx, app/web/src/App.tsx, app/web/src/Translation.tsx, app/web/src/api.ts
   - Tests: app/web/test/PracticePage.test.tsx

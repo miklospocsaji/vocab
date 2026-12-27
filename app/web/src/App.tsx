@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Route, Routes } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
+import { PracticePage } from "./PracticePage.tsx";
 import { Trajectories } from "./Trajectories.tsx";
 import { TrajectoryPage } from "./TrajectoryPage.tsx";
 import { fetchHealth, type HealthState } from "./api.ts";
@@ -53,9 +54,10 @@ function Health() {
   );
 }
 
-function TrajectoryRoute() {
+/** Shows a page to a signed-in user, and the sign-in screen to everyone else. */
+function TrajectoryRoute({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  if (auth.state === "signed-in") return <TrajectoryPage />;
+  if (auth.state === "signed-in") return children;
   return (
     <main>
       <h1>Kindle Vocab</h1>
@@ -75,7 +77,22 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<Health />} />
-      <Route path="/trajectories/:id" element={<TrajectoryRoute />} />
+      <Route
+        path="/trajectories/:id"
+        element={
+          <TrajectoryRoute>
+            <TrajectoryPage />
+          </TrajectoryRoute>
+        }
+      />
+      <Route
+        path="/trajectories/:id/practice/:sessionId"
+        element={
+          <TrajectoryRoute>
+            <PracticePage />
+          </TrajectoryRoute>
+        }
+      />
     </Routes>
   );
 }

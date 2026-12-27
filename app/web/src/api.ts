@@ -2,6 +2,7 @@ import {
   ApiErrorResponse,
   HealthResponse,
   MeResponse,
+  PracticeSession,
   Trajectory,
   TrajectoryListResponse,
   UPLOAD_MESSAGES,
@@ -16,7 +17,8 @@ import {
   type TranslateWordRequest,
 } from "@vocab/contracts";
 
-export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
+/** `status` is the HTTP status of a failed answer; without one, no answer came or it could not be read. */
+export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string; status?: number };
 
 async function call<T>(
   token: string,
@@ -38,6 +40,7 @@ async function call<T>(
       return {
         ok: false,
         message: parsed.success ? parsed.data.message : `Something went wrong (status ${String(response.status)})`,
+        status: response.status,
       };
     }
     const json: unknown = response.status === 204 ? undefined : await response.json();
@@ -147,6 +150,17 @@ export function startTranslationRun(
 ): Promise<ApiResult<TranslationRunResponse>> {
   return call(token, "POST", `/trajectories/${encodeURIComponent(id)}/translation-run`, body, (j) =>
     TranslationRunResponse.parse(j),
+  );
+}
+
+/** Reads a practice session with its words in order; status 404 means the user cannot read it. */
+export function getPracticeSession(token: string, id: string, sessionId: string): Promise<ApiResult<PracticeSession>> {
+  return call(
+    token,
+    "GET",
+    `/trajectories/${encodeURIComponent(id)}/practice-sessions/${encodeURIComponent(sessionId)}`,
+    undefined,
+    (j) => PracticeSession.parse(j),
   );
 }
 
