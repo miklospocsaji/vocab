@@ -1,5 +1,8 @@
 import { PracticeTranslation } from "@vocab/contracts";
 import type {
+  AnswerPracticeWordRequest,
+  AnswerPracticeWordResponse,
+  PracticeAnswer,
   PracticeAnswerResult,
   PracticeChooser,
   PracticeSession,
@@ -84,23 +87,41 @@ ${FROM_READABLE_SESSION}`,
   return { id: row.id, setId: row.set_id, startedAt: Number(row.started_ms), endedAt, words, result };
 }
 
-type SessionWordRow = {
-  id: string;
-  word: string | null;
-  lemma: string;
-  meanings: string;
-  sentence: string | null;
+/** The columns of `ANSWER_COLUMNS`, all null when the word has no answer. */
+type AnswerRow = {
   hint_used: boolean | null;
   result: PracticeAnswerResult | null;
   answer_ms: number | string | null;
   answered_ms: number | string | null;
 };
 
+const ANSWER_COLUMNS = `a.hint_used, a.result, a.answer_ms,
+  (extract(epoch from a.answered_at) * 1000)::bigint AS answered_ms`;
+
+function toAnswer(wordId: string, row: AnswerRow): PracticeAnswer | null {
+  if (row.result === null) return null;
+  return {
+    wordId,
+    hintUsed: row.hint_used === true,
+    result: row.result,
+    answerMs: Number(row.answer_ms),
+    answeredAt: Number(row.answered_ms),
+  };
+}
+
+type SessionWordRow = AnswerRow & {
+  id: string;
+  word: string | null;
+  lemma: string;
+  meanings: string;
+  sentence: string | null;
+};
+
 async function listSessionWords(db: Db, sessionId: string): Promise<PracticeSessionWord[]> {
   // The sentences are in the order of `listSentencesToSend`; `\S` makes tabs and line breaks blank too.
   const rows = await db.query<SessionWordRow>(
     `SELECT sw.word_kindle_id AS id, w.word, wt.lemma, wt.meanings::text AS meanings, l.usage AS sentence,
-  a.hint_used, a.result, a.answer_ms, (extract(epoch from a.answered_at) * 1000)::bigint AS answered_ms
+  ${ANSWER_COLUMNS}
 FROM app.practice_session_words sw
 JOIN app.trajectory_words w ON w.trajectory_id = sw.trajectory_id AND w.kindle_id = sw.word_kindle_id
 JOIN app.word_translations wt ON wt.trajectory_id = sw.trajectory_id AND wt.word_kindle_id = sw.word_kindle_id
@@ -120,17 +141,61 @@ ORDER BY sw.position`,
     word: row.word,
     translation: PracticeTranslation.parse({ lemma: row.lemma, meanings: JSON.parse(row.meanings) as unknown }),
     sentence: row.sentence,
-    answer:
-      row.result === null
-        ? null
-        : {
-            wordId: row.id,
-            hintUsed: row.hint_used === true,
-            result: row.result,
-            answerMs: Number(row.answer_ms),
-            answeredAt: Number(row.answered_ms),
-          },
+    answer: toAnswer(row.id, row),
   }));
+}
+
+/**
+ * Stores the first answer of a word, and ends the session when it was the last word without one.
+ * A word that has an answer keeps it, and that answer is returned, also after the session's end.
+ */
+export async function answerWord(
+  db: Db,
+  trajectoryId: string,
+  sessionId: string,
+  request: AnswerPracticeWordRequest,
+): Promise<AnswerPracticeWordResponse | "session-not-found" | "word-not-in-session" | "ended"> {
+  const { wordId } = request;
+  return db.transaction(async (tx) => {
+    // The lock makes simultaneous answers take turns, so one of them sees that no word is left.
+    const sessions = await tx.query<{ ended: boolean }>(
+      `SELECT s.ended_at IS NOT NULL AS ended
+${FROM_READABLE_SESSION} FOR UPDATE OF s`,
+      { s: sessionId, t: trajectoryId },
+    );
+    const session = sessions[0];
+    if (session === undefined) return "session-not-found";
+    const words = await tx.query<AnswerRow>(
+      `SELECT ${ANSWER_COLUMNS}
+FROM app.practice_session_words sw
+LEFT JOIN app.practice_answers a ON a.session_id = sw.session_id AND a.word_kindle_id = sw.word_kindle_id
+WHERE sw.session_id = :s::uuid AND sw.word_kindle_id = :w`,
+      { s: sessionId, w: wordId },
+    );
+    const word = words[0];
+    if (word === undefined) return "word-not-in-session";
+    const stored = toAnswer(wordId, word);
+    if (stored !== null) return { answer: stored, session: await readState(tx, sessionId) };
+    if (session.ended) return "ended";
+    const inserted = await tx.query<AnswerRow>(
+      `INSERT INTO app.practice_answers AS a (session_id, word_kindle_id, hint_used, result, answer_ms)
+VALUES (:s::uuid, :w, :hint, :result, :ms::bigint)
+RETURNING ${ANSWER_COLUMNS}`,
+      { s: sessionId, w: wordId, hint: request.hintUsed, result: request.result, ms: request.answerMs },
+    );
+    const answer = inserted[0] === undefined ? null : toAnswer(wordId, inserted[0]);
+    if (answer === null) throw new Error("The insert returned no practice answer");
+    await tx.query(
+      `UPDATE app.practice_sessions SET ended_at = now()
+WHERE id = :s::uuid AND NOT EXISTS (
+  SELECT 1 FROM app.practice_session_words sw
+  LEFT JOIN app.practice_answers a ON a.session_id = sw.session_id AND a.word_kindle_id = sw.word_kindle_id
+  WHERE sw.session_id = :s::uuid AND a.session_id IS NULL
+)`,
+      { s: sessionId },
+    );
+    return { answer, session: await readState(tx, sessionId) };
+  });
 }
 
 /**

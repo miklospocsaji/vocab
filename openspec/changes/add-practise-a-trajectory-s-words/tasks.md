@@ -33,7 +33,7 @@
   - Tests: app/api/test/practice-session.test.ts
   - Notes: `startSession`, `getSession` and `readState`, with the shared condition on the trajectory and `deleted_at`. Tests insert answers and end a session directly in the database.
 
-- [ ] 1.6 Store answers and end a session with its last one
+- [x] 1.6 Store answers and end a session with its last one
   - Depends on: 1.5
   - Scenarios: Answer is stored with its details; Same answer sent twice is stored once; Different second answer keeps the first; Last answer sent again after the session ended; Answer for a word outside the session is refused; Invalid answer is refused; Answer after the end is refused; Last answer ends the session; Result counts every kind of answer; Practising never calls the model
   - Files: app/api/src/practice/sessions.ts, app/api/src/handlers/practice.ts

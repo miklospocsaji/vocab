@@ -1,5 +1,7 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
 import {
+  AnswerPracticeWordRequest,
+  AnswerPracticeWordResponse,
   CreatePracticeSetRequest,
   PRACTICE_MESSAGES,
   PracticeSession,
@@ -10,7 +12,7 @@ import type { PracticeChooser } from "@vocab/contracts";
 import { randomPracticeChooser } from "../../../domain/src/index.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
-import { getSession, startSession } from "../practice/sessions.ts";
+import { answerWord, getSession, startSession } from "../practice/sessions.ts";
 import { createPracticeSet, listPracticeSets } from "../practice/sets.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 
@@ -87,6 +89,21 @@ export async function handlePractice(
       const session = await getSession(db, trajectory.id, sessionId);
       if (session === undefined) return error(404, notFound);
       return json(200, PracticeSession.parse(session));
+    }
+    if (request.routeKey === "POST /trajectories/{id}/practice-sessions/{sessionId}/answers") {
+      if (sessionId === undefined || !UUID.test(sessionId)) return error(404, notFound);
+      const raw = parseBody(request.body ?? "");
+      const parsed = AnswerPracticeWordRequest.safeParse(raw.ok ? raw.value : undefined);
+      if (!parsed.success) {
+        // A session the caller cannot read is not found, whatever the body says.
+        const session = await getSession(db, trajectory.id, sessionId);
+        return session === undefined ? error(404, notFound) : error(400, PRACTICE_MESSAGES.invalidAnswer);
+      }
+      const answered = await answerWord(db, trajectory.id, sessionId, parsed.data);
+      if (answered === "session-not-found") return error(404, notFound);
+      if (answered === "word-not-in-session") return error(400, PRACTICE_MESSAGES.wordNotInSession);
+      if (answered === "ended") return error(409, PRACTICE_MESSAGES.sessionEnded);
+      return json(200, AnswerPracticeWordResponse.parse(answered));
     }
     return error(404, notFound);
   } catch (cause) {
