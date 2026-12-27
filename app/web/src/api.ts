@@ -4,6 +4,7 @@ import {
   HealthResponse,
   MeResponse,
   PracticeSession,
+  PracticeSessionState,
   Trajectory,
   TrajectoryListResponse,
   UPLOAD_MESSAGES,
@@ -189,6 +190,22 @@ export function answerPracticeWord(
     `/trajectories/${encodeURIComponent(id)}/practice-sessions/${encodeURIComponent(sessionId)}/answers`,
     body,
     (j) => AnswerPracticeWordResponse.parse(j),
+    SAVE_TIME_LIMIT_MS,
+  );
+}
+
+/** Ends a practice session; the response holds its end time and result, also when it had ended before. */
+export function endPracticeSession(
+  token: string,
+  id: string,
+  sessionId: string,
+): Promise<ApiResult<PracticeSessionState>> {
+  return call(
+    token,
+    "POST",
+    `/trajectories/${encodeURIComponent(id)}/practice-sessions/${encodeURIComponent(sessionId)}/end`,
+    undefined,
+    (j) => PracticeSessionState.parse(j),
     SAVE_TIME_LIMIT_MS,
   );
 }

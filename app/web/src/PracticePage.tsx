@@ -3,16 +3,18 @@ import {
   type AnswerPracticeWordRequest,
   type AnswerPracticeWordResponse,
   type PracticeAnswerResult,
+  type PracticeResult,
   type PracticeSession,
+  type PracticeSessionState,
   type PracticeSessionWord,
 } from "@vocab/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
-import { answerPracticeWord, getPracticeSession } from "./api.ts";
+import { answerPracticeWord, endPracticeSession, getPracticeSession } from "./api.ts";
 import { TranslationMeanings } from "./Translation.tsx";
 
-// The practice page: one word of a session at a time, with nothing else on screen.
+// The practice page: one word of a session at a time, with nothing else on screen, and at the end its result.
 
 type State =
   | { kind: "loading" }
@@ -27,6 +29,9 @@ type Phase = "asking" | "judging" | "dont-know";
 type Save =
   | { kind: "idle" | "saving" | "failed" }
   | { kind: "stored"; response: AnswerPracticeWordResponse };
+
+/** Where the request of "End Practice" stands. */
+type End = "idle" | "ending" | "failed";
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
@@ -58,22 +63,51 @@ function withAnswer(session: PracticeSession, { answer, session: state }: Answer
   return { ...session, ...state, words: session.words.map((w) => (w.wordId === answer.wordId ? { ...w, answer } : w)) };
 }
 
+/** The result of an ended session, from the API's counts, and the way back to the trajectory. */
+function SessionResult({ result, trajectoryId }: { result: PracticeResult; trajectoryId: string }): ReactNode {
+  const { words, answered, right, wrong, dontKnow, hints } = result;
+  const counts = [
+    `${String(right)} right`,
+    `${String(wrong)} wrong`,
+    `${String(dontKnow)} don't know`,
+    `${String(hints)} ${hints === 1 ? "hint" : "hints"}`,
+  ];
+  return (
+    <>
+      <p>{`${String(answered)} of ${String(words)} words: ${counts.join(", ")}`}</p>
+      <Link
+        to={`/trajectories/${encodeURIComponent(trajectoryId)}`}
+        style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}
+      >
+        Back to the trajectory
+      </Link>
+    </>
+  );
+}
+
 /**
  * One word with its answer controls and "End Practice". Rendered with the word's id as key, so each
- * word starts afresh. `send` resolves to undefined when saving failed; `onDone` moves on from the word.
+ * word starts afresh. `send` and `end` resolve to undefined when they failed; `onDone` moves on from
+ * the word, and `onEnded` from the session.
  */
 function PracticeWord({
   word,
   send,
   onDone,
+  end,
+  onEnded,
 }: {
   word: PracticeSessionWord;
   send: (answer: AnswerPracticeWordRequest) => Promise<AnswerPracticeWordResponse | undefined>;
   onDone: (response: AnswerPracticeWordResponse) => void;
+  end: () => Promise<PracticeSessionState | undefined>;
+  onEnded: (state: PracticeSessionState) => void;
 }): ReactNode {
   const [phase, setPhase] = useState<Phase>("asking");
   const [hinted, setHinted] = useState(false);
   const [save, setSave] = useState<Save>({ kind: "idle" });
+  // Apart from `save`, so a "Don't know" that is stored stays so when ending fails.
+  const [ending, setEnding] = useState<End>("idle");
   // Unlike `Date.now()`, `performance.now()` does not jump when the device's clock changes.
   const shownAt = useRef(0);
   const answerMs = useRef(0);
@@ -89,13 +123,23 @@ function PracticeWord({
   /** Sends the answer. Once it is stored, the page moves on, or with `stay` waits for "Next". */
   const saveAnswer = async (result: PracticeAnswerResult, { stay }: { stay: boolean }) => {
     setSave({ kind: "saving" });
+    setEnding("idle");
     const response = await send({ wordId: word.wordId, hintUsed: hinted, result, answerMs: answerMs.current });
     if (response === undefined) setSave({ kind: "failed" });
     else if (stay) setSave({ kind: "stored", response });
     else onDone(response);
   };
 
-  const saving = save.kind === "saving";
+  const endPractice = async () => {
+    setEnding("ending");
+    const state = await end();
+    if (state === undefined) setEnding("failed");
+    else onEnded(state);
+  };
+
+  // Only one request at a time, so an answer and the end never overtake each other.
+  const busy = save.kind === "saving" || ending === "ending";
+  const failed = !busy && (save.kind === "failed" || ending === "failed");
   return (
     <>
       <h1 style={wrap}>{word.word}</h1>
@@ -107,8 +151,10 @@ function PracticeWord({
             <button
               type="button"
               style={buttonStyle("gotIt")}
+              disabled={busy}
               onClick={() => {
                 stopTime();
+                setEnding("idle");
                 setPhase("judging");
               }}
             >
@@ -118,6 +164,7 @@ function PracticeWord({
               <button
                 type="button"
                 style={buttonStyle("hint")}
+                disabled={busy}
                 onClick={() => {
                   setHinted(true);
                 }}
@@ -128,6 +175,7 @@ function PracticeWord({
             <button
               type="button"
               style={buttonStyle("dontKnow")}
+              disabled={busy}
               onClick={() => {
                 stopTime();
                 setPhase("dont-know");
@@ -143,7 +191,7 @@ function PracticeWord({
             <button
               type="button"
               style={buttonStyle("other")}
-              disabled={saving}
+              disabled={busy}
               onClick={() => void saveAnswer("right", { stay: false })}
             >
               I was right
@@ -151,7 +199,7 @@ function PracticeWord({
             <button
               type="button"
               style={buttonStyle("other")}
-              disabled={saving}
+              disabled={busy}
               onClick={() => void saveAnswer("wrong", { stay: false })}
             >
               I was wrong
@@ -162,7 +210,7 @@ function PracticeWord({
           <button
             type="button"
             style={buttonStyle("other")}
-            disabled={saving}
+            disabled={busy}
             onClick={() => {
               if (save.kind === "stored") onDone(save.response);
               else void saveAnswer("dont-know", { stay: false });
@@ -172,10 +220,9 @@ function PracticeWord({
           </button>
         )}
       </div>
-      {save.kind === "failed" && <p role="alert">Saving failed. Try again.</p>}
+      {failed && <p role="alert">Saving failed. Try again.</p>}
       <p>
-        {/* Disabled while saving, so the end never overtakes an answer on its way. */}
-        <button type="button" style={buttonStyle("other")} disabled={saving}>
+        <button type="button" style={buttonStyle("other")} disabled={busy} onClick={() => void endPractice()}>
           End Practice
         </button>
       </p>
@@ -211,8 +258,15 @@ export function PracticePage(): ReactNode {
     return result?.ok === true ? result.value : undefined;
   };
 
+  const end = async (): Promise<PracticeSessionState | undefined> => {
+    const token = await auth.getAccessToken();
+    const result = token === null ? undefined : await endPracticeSession(token, id, sessionId);
+    return result?.ok === true ? result.value : undefined;
+  };
+
   const session = state.kind === "ok" ? state.session : undefined;
   const index = session === undefined ? -1 : nextWordIndex(session.words);
+  // Undefined once the session has ended or no word is left: then the page shows the result.
   const word = session?.endedAt === null ? session.words[index] : undefined;
   return (
     <main style={{ maxWidth: "100%", boxSizing: "border-box" }}>
@@ -233,9 +287,14 @@ export function PracticePage(): ReactNode {
             onDone={(response) => {
               setState({ kind: "ok", session: withAnswer(session, response) });
             }}
+            end={end}
+            onEnded={(ended) => {
+              setState({ kind: "ok", session: { ...session, ...ended } });
+            }}
           />
         </>
       )}
+      {session !== undefined && word === undefined && <SessionResult result={session.result} trajectoryId={id} />}
     </main>
   );
 }

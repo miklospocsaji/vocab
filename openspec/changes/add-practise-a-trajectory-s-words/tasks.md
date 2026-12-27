@@ -74,7 +74,7 @@
   - Tests: app/web/test/PracticeAnswers.test.tsx
   - Notes: `answerPracticeWord` with the 35-second time limit in `call`. "End Practice" is disabled while saving.
 
-- [ ] 1.12 Web: End Practice and the session's result
+- [x] 1.12 Web: End Practice and the session's result
   - Depends on: 1.11
   - Scenarios: Last word shows the result; End Practice shows the result so far; Hint of an unanswered word is not counted; Ended session's page shows its result; Practice page fits a phone
   - Files: app/web/src/PracticePage.tsx, app/web/src/api.ts
