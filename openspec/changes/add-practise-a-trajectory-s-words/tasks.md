@@ -67,7 +67,7 @@
   - Tests: app/web/test/PracticePage.test.tsx
   - Notes: the route with the shared sign-in screen, `getPracticeSession`, the `status` of a failed `ApiResult`, `TranslationMeanings` and `nextWordIndex`. Sending answers comes in 1.11, and "End Practice" and the result in 1.12.
 
-- [ ] 1.11 Web: practice page times and saves each answer
+- [x] 1.11 Web: practice page times and saves each answer
   - Depends on: 1.10
   - Scenarios: Judged answer moves to the next word; Don't know is sent before Next; Time stops at Got it and includes the hint; Page waits until the answer is stored; Failed save can be sent again; Failed Don't know is sent again with Next; Reload starts the unanswered word afresh
   - Files: app/web/src/PracticePage.tsx, app/web/src/api.ts

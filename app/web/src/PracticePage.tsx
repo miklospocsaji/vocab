@@ -1,8 +1,15 @@
-import { PRACTICE_MESSAGES, type PracticeSession, type PracticeSessionWord } from "@vocab/contracts";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  PRACTICE_MESSAGES,
+  type AnswerPracticeWordRequest,
+  type AnswerPracticeWordResponse,
+  type PracticeAnswerResult,
+  type PracticeSession,
+  type PracticeSessionWord,
+} from "@vocab/contracts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
-import { getPracticeSession } from "./api.ts";
+import { answerPracticeWord, getPracticeSession } from "./api.ts";
 import { TranslationMeanings } from "./Translation.tsx";
 
 // The practice page: one word of a session at a time, with nothing else on screen.
@@ -15,6 +22,11 @@ type State =
 
 /** `asking` until the user says whether they know the word; both other phases show its meaning. */
 type Phase = "asking" | "judging" | "dont-know";
+
+/** Where saving the word's answer stands; `stored` is a saved "Don't know" that waits for "Next". */
+type Save =
+  | { kind: "idle" | "saving" | "failed" }
+  | { kind: "stored"; response: AnswerPracticeWordResponse };
 
 const wrap = { overflowWrap: "anywhere" } as const;
 
@@ -41,10 +53,49 @@ function nextWordIndex(words: readonly PracticeSessionWord[]): number {
   return words.findIndex((w) => w.answer === null);
 }
 
-/** One word with its answer controls. Rendered with the word's id as key, so each word starts afresh. */
-function PracticeWord({ word }: { word: PracticeSessionWord }): ReactNode {
+/** The session with a stored answer and the state that the API gave with it. */
+function withAnswer(session: PracticeSession, { answer, session: state }: AnswerPracticeWordResponse): PracticeSession {
+  return { ...session, ...state, words: session.words.map((w) => (w.wordId === answer.wordId ? { ...w, answer } : w)) };
+}
+
+/**
+ * One word with its answer controls and "End Practice". Rendered with the word's id as key, so each
+ * word starts afresh. `send` resolves to undefined when saving failed; `onDone` moves on from the word.
+ */
+function PracticeWord({
+  word,
+  send,
+  onDone,
+}: {
+  word: PracticeSessionWord;
+  send: (answer: AnswerPracticeWordRequest) => Promise<AnswerPracticeWordResponse | undefined>;
+  onDone: (response: AnswerPracticeWordResponse) => void;
+}): ReactNode {
   const [phase, setPhase] = useState<Phase>("asking");
   const [hinted, setHinted] = useState(false);
+  const [save, setSave] = useState<Save>({ kind: "idle" });
+  // Unlike `Date.now()`, `performance.now()` does not jump when the device's clock changes.
+  const shownAt = useRef(0);
+  const answerMs = useRef(0);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
+
+  /** Stops the word's time, which every later try to save the answer sends. */
+  const stopTime = () => {
+    answerMs.current = Math.round(performance.now() - shownAt.current);
+  };
+
+  /** Sends the answer. Once it is stored, the page moves on, or with `stay` waits for "Next". */
+  const saveAnswer = async (result: PracticeAnswerResult, { stay }: { stay: boolean }) => {
+    setSave({ kind: "saving" });
+    const response = await send({ wordId: word.wordId, hintUsed: hinted, result, answerMs: answerMs.current });
+    if (response === undefined) setSave({ kind: "failed" });
+    else if (stay) setSave({ kind: "stored", response });
+    else onDone(response);
+  };
+
+  const saving = save.kind === "saving";
   return (
     <>
       <h1 style={wrap}>{word.word}</h1>
@@ -57,6 +108,7 @@ function PracticeWord({ word }: { word: PracticeSessionWord }): ReactNode {
               type="button"
               style={buttonStyle("gotIt")}
               onClick={() => {
+                stopTime();
                 setPhase("judging");
               }}
             >
@@ -77,7 +129,9 @@ function PracticeWord({ word }: { word: PracticeSessionWord }): ReactNode {
               type="button"
               style={buttonStyle("dontKnow")}
               onClick={() => {
+                stopTime();
                 setPhase("dont-know");
+                void saveAnswer("dont-know", { stay: true });
               }}
             >
               Don&apos;t know
@@ -86,20 +140,45 @@ function PracticeWord({ word }: { word: PracticeSessionWord }): ReactNode {
         )}
         {phase === "judging" && (
           <>
-            <button type="button" style={buttonStyle("other")}>
+            <button
+              type="button"
+              style={buttonStyle("other")}
+              disabled={saving}
+              onClick={() => void saveAnswer("right", { stay: false })}
+            >
               I was right
             </button>
-            <button type="button" style={buttonStyle("other")}>
+            <button
+              type="button"
+              style={buttonStyle("other")}
+              disabled={saving}
+              onClick={() => void saveAnswer("wrong", { stay: false })}
+            >
               I was wrong
             </button>
           </>
         )}
         {phase === "dont-know" && (
-          <button type="button" style={buttonStyle("other")}>
+          <button
+            type="button"
+            style={buttonStyle("other")}
+            disabled={saving}
+            onClick={() => {
+              if (save.kind === "stored") onDone(save.response);
+              else void saveAnswer("dont-know", { stay: false });
+            }}
+          >
             Next
           </button>
         )}
       </div>
+      {save.kind === "failed" && <p role="alert">Saving failed. Try again.</p>}
+      <p>
+        {/* Disabled while saving, so the end never overtakes an answer on its way. */}
+        <button type="button" style={buttonStyle("other")} disabled={saving}>
+          End Practice
+        </button>
+      </p>
     </>
   );
 }
@@ -126,6 +205,12 @@ export function PracticePage(): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sessionId]);
 
+  const send = async (answer: AnswerPracticeWordRequest): Promise<AnswerPracticeWordResponse | undefined> => {
+    const token = await auth.getAccessToken();
+    const result = token === null ? undefined : await answerPracticeWord(token, id, sessionId, answer);
+    return result?.ok === true ? result.value : undefined;
+  };
+
   const session = state.kind === "ok" ? state.session : undefined;
   const index = session === undefined ? -1 : nextWordIndex(session.words);
   const word = session?.endedAt === null ? session.words[index] : undefined;
@@ -141,12 +226,14 @@ export function PracticePage(): ReactNode {
       {session !== undefined && word !== undefined && (
         <>
           <p>{`${String(index + 1)} of ${String(session.words.length)}`}</p>
-          <PracticeWord key={word.wordId} word={word} />
-          <p>
-            <button type="button" style={buttonStyle("other")}>
-              End Practice
-            </button>
-          </p>
+          <PracticeWord
+            key={word.wordId}
+            word={word}
+            send={send}
+            onDone={(response) => {
+              setState({ kind: "ok", session: withAnswer(session, response) });
+            }}
+          />
         </>
       )}
     </main>

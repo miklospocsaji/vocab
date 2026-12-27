@@ -1,4 +1,5 @@
 import {
+  AnswerPracticeWordResponse,
   ApiErrorResponse,
   HealthResponse,
   MeResponse,
@@ -12,6 +13,7 @@ import {
   WordPageResponse,
   WordTranslationResponse,
   TranslationRunResponse,
+  type AnswerPracticeWordRequest,
   type CreateTrajectoryRequest,
   type StartTranslationRunRequest,
   type TranslateWordRequest,
@@ -20,13 +22,20 @@ import {
 /** `status` is the HTTP status of a failed answer; without one, no answer came or it could not be read. */
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string; status?: number };
 
+/** Just above the API's own 30 seconds, so a lost connection becomes a failure the user can retry. */
+const SAVE_TIME_LIMIT_MS = 35_000;
+
+/** Sends one request; with `timeLimitMs`, a request that takes longer is given up and fails. */
 async function call<T>(
   token: string,
   method: string,
   path: string,
   body: unknown,
   parse: (json: unknown) => T,
+  timeLimitMs?: number,
 ): Promise<ApiResult<T>> {
+  const controller = timeLimitMs === undefined ? undefined : new AbortController();
+  const timer = controller === undefined ? undefined : setTimeout(() => { controller.abort(); }, timeLimitMs);
   try {
     const headers: Record<string, string> = { accept: "application/json", authorization: `Bearer ${token}` };
     if (body !== undefined) headers["content-type"] = "application/json";
@@ -34,6 +43,7 @@ async function call<T>(
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(controller === undefined ? {} : { signal: controller.signal }),
     });
     if (!response.ok) {
       const parsed = ApiErrorResponse.safeParse(await response.json().catch(() => undefined));
@@ -47,6 +57,8 @@ async function call<T>(
     return { ok: true, value: parse(json) };
   } catch {
     return { ok: false, message: "Something went wrong (status 0)" };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -161,6 +173,23 @@ export function getPracticeSession(token: string, id: string, sessionId: string)
     `/trajectories/${encodeURIComponent(id)}/practice-sessions/${encodeURIComponent(sessionId)}`,
     undefined,
     (j) => PracticeSession.parse(j),
+  );
+}
+
+/** Sends a word's answer; the response holds the stored one, which is always the word's first. */
+export function answerPracticeWord(
+  token: string,
+  id: string,
+  sessionId: string,
+  body: AnswerPracticeWordRequest,
+): Promise<ApiResult<AnswerPracticeWordResponse>> {
+  return call(
+    token,
+    "POST",
+    `/trajectories/${encodeURIComponent(id)}/practice-sessions/${encodeURIComponent(sessionId)}/answers`,
+    body,
+    (j) => AnswerPracticeWordResponse.parse(j),
+    SAVE_TIME_LIMIT_MS,
   );
 }
 
