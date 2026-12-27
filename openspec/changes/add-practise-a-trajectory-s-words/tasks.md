@@ -19,7 +19,7 @@
   - Tests: app/api/test/practice-create.test.ts
   - Notes: `listTranslatedWordIds`, `createPracticeSet`, and `handlePractice` with its `handler` wrapper and the `POST` sets route. Tests read the stored sets and words directly from the database.
 
-- [ ] 1.4 List practice sets
+- [x] 1.4 List practice sets
   - Depends on: 1.3
   - Scenarios: Two sets may have the same name; Sets are listed newest first; Trajectory without sets lists none; Listed set names its unfinished session
   - Files: app/api/src/practice/sets.ts, app/api/src/handlers/practice.ts

@@ -1,10 +1,10 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
-import { CreatePracticeSetRequest, PRACTICE_MESSAGES, PracticeSet } from "@vocab/contracts";
+import { CreatePracticeSetRequest, PRACTICE_MESSAGES, PracticeSet, PracticeSetListResponse } from "@vocab/contracts";
 import type { PracticeChooser } from "@vocab/contracts";
 import { randomPracticeChooser } from "../../../domain/src/index.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
-import { createPracticeSet } from "../practice/sets.ts";
+import { createPracticeSet, listPracticeSets } from "../practice/sets.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 
 // The practice routes (change add-practise-a-trajectory-s-words).
@@ -53,6 +53,9 @@ export async function handlePractice(
     if (id === undefined || !UUID.test(id)) return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
     const trajectory = await getOwnTrajectory(db, caller.sub, id);
     if (trajectory === undefined) return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+    if (request.routeKey === "GET /trajectories/{id}/practice-sets") {
+      return json(200, PracticeSetListResponse.parse(await listPracticeSets(db, trajectory.id)));
+    }
     if (request.routeKey === "POST /trajectories/{id}/practice-sets") {
       const raw = parseBody(request.body ?? "");
       if (!raw.ok) return error(400, "The request body must be JSON");
