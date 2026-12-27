@@ -1,9 +1,16 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from "aws-lambda";
-import { CreatePracticeSetRequest, PRACTICE_MESSAGES, PracticeSet, PracticeSetListResponse } from "@vocab/contracts";
+import {
+  CreatePracticeSetRequest,
+  PRACTICE_MESSAGES,
+  PracticeSession,
+  PracticeSet,
+  PracticeSetListResponse,
+} from "@vocab/contracts";
 import type { PracticeChooser } from "@vocab/contracts";
 import { randomPracticeChooser } from "../../../domain/src/index.ts";
 import { createDataApiDb, dataApiConfigFromEnv } from "../db/data-api.ts";
 import type { Db } from "../db/db.ts";
+import { getSession, startSession } from "../practice/sessions.ts";
 import { createPracticeSet, listPracticeSets } from "../practice/sets.ts";
 import { getOwnTrajectory } from "../uploads.ts";
 
@@ -49,10 +56,14 @@ export async function handlePractice(
   chooser: PracticeChooser = randomPracticeChooser,
 ): Promise<PracticeHandlerResult> {
   try {
-    const { id } = request;
-    if (id === undefined || !UUID.test(id)) return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+    const { id, setId, sessionId } = request;
+    // A session route gives one message, whichever of the trajectory, the set and the session is not found.
+    const notFound = request.routeKey.includes("/practice-sessions/")
+      ? PRACTICE_MESSAGES.sessionNotFound
+      : PRACTICE_MESSAGES.trajectoryNotFound;
+    if (id === undefined || !UUID.test(id)) return error(404, notFound);
     const trajectory = await getOwnTrajectory(db, caller.sub, id);
-    if (trajectory === undefined) return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+    if (trajectory === undefined) return error(404, notFound);
     if (request.routeKey === "GET /trajectories/{id}/practice-sets") {
       return json(200, PracticeSetListResponse.parse(await listPracticeSets(db, trajectory.id)));
     }
@@ -65,7 +76,19 @@ export async function handlePractice(
       if (set === undefined) return error(400, PRACTICE_MESSAGES.notEnoughWords);
       return json(201, PracticeSet.parse(set));
     }
-    return error(404, PRACTICE_MESSAGES.trajectoryNotFound);
+    if (request.routeKey === "POST /trajectories/{id}/practice-sets/{setId}/sessions") {
+      if (setId === undefined || !UUID.test(setId)) return error(404, PRACTICE_MESSAGES.setNotFound);
+      const started = await startSession(db, trajectory.id, setId, chooser);
+      if (started === undefined) return error(404, PRACTICE_MESSAGES.setNotFound);
+      return json(started.created ? 201 : 200, PracticeSession.parse(started.session));
+    }
+    if (request.routeKey === "GET /trajectories/{id}/practice-sessions/{sessionId}") {
+      if (sessionId === undefined || !UUID.test(sessionId)) return error(404, notFound);
+      const session = await getSession(db, trajectory.id, sessionId);
+      if (session === undefined) return error(404, notFound);
+      return json(200, PracticeSession.parse(session));
+    }
+    return error(404, notFound);
   } catch (cause) {
     console.error("Unexpected error", cause);
     return error(500, "internal error");

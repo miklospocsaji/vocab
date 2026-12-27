@@ -26,7 +26,7 @@
   - Tests: app/api/test/practice-list.test.ts
   - Notes: `listPracticeSets` leaves out deleted sets. Tests insert sessions directly.
 
-- [ ] 1.5 Start and read a practice session
+- [x] 1.5 Start and read a practice session
   - Depends on: 1.4
   - Scenarios: Started session holds every word once; Session follows the random order it was given; New session has its own order; Starting again returns the unfinished session; Simultaneous starts give one session; Session gives the newest sentence that is not blank; Word without a sentence has none in the session
   - Files: app/api/src/practice/sessions.ts, app/api/src/handlers/practice.ts
