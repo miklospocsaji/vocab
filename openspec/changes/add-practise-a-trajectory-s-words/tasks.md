@@ -88,7 +88,7 @@
   - Tests: app/web/test/PracticeSectionForm.test.tsx
   - Notes: `listPracticeSets`, `createPracticeSet` and `refreshKey`, which also rises when "Translate" gives a word its first translation. A failed load shows its message without `role="alert"`, so existing trajectory page tests keep passing. The list of sets comes in 1.14.
 
-- [ ] 1.14 Web: list of sets with Practise, Continue and Delete
+- [x] 1.14 Web: list of sets with Practise, Continue and Delete
   - Depends on: 1.13
   - Scenarios: Created set appears first in the list; Practise opens a session on its own page; Unfinished session shows Continue; Closed page leaves the session unfinished; Delete asks for confirmation in the page; Confirmed delete removes the set; Cancelled delete keeps the set; Practice section fits a phone
   - Files: app/web/src/PracticeSection.tsx, app/web/src/TrajectoryPage.tsx, app/web/src/dates.ts, app/web/src/api.ts

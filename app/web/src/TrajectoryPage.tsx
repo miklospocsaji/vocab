@@ -25,19 +25,8 @@ import {
   startTranslationRun,
   translateWord,
 } from "./api.ts";
+import { formatDate, formatDateTime } from "./dates.ts";
 import { TranslationPanel, type TranslationState } from "./Translation.tsx";
-
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-function formatDate(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function formatDateTime(ms: number): string {
-  const d = new Date(ms);
-  return `${formatDate(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
 
 type Opened = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; lookups: WordLookup[] };
 

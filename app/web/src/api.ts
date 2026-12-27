@@ -185,6 +185,28 @@ export function createPracticeSet(
   return call(token, "POST", `/trajectories/${encodeURIComponent(id)}/practice-sets`, body, (j) => PracticeSet.parse(j));
 }
 
+/** Deletes a practice set, and with it its sessions. */
+export function deletePracticeSet(token: string, id: string, setId: string): Promise<ApiResult<null>> {
+  return call(
+    token,
+    "DELETE",
+    `/trajectories/${encodeURIComponent(id)}/practice-sets/${encodeURIComponent(setId)}`,
+    undefined,
+    () => null,
+  );
+}
+
+/** Starts a session of a practice set; the response is the set's unfinished session when it has one. */
+export function startPracticeSession(token: string, id: string, setId: string): Promise<ApiResult<PracticeSession>> {
+  return call(
+    token,
+    "POST",
+    `/trajectories/${encodeURIComponent(id)}/practice-sets/${encodeURIComponent(setId)}/sessions`,
+    undefined,
+    (j) => PracticeSession.parse(j),
+  );
+}
+
 /** Reads a practice session with its words in order; status 404 means the user cannot read it. */
 export function getPracticeSession(token: string, id: string, sessionId: string): Promise<ApiResult<PracticeSession>> {
   return call(
