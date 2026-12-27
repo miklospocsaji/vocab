@@ -5,6 +5,8 @@ import {
   MeResponse,
   PracticeSession,
   PracticeSessionState,
+  PracticeSet,
+  PracticeSetListResponse,
   Trajectory,
   TrajectoryListResponse,
   UPLOAD_MESSAGES,
@@ -15,6 +17,7 @@ import {
   WordTranslationResponse,
   TranslationRunResponse,
   type AnswerPracticeWordRequest,
+  type CreatePracticeSetRequest,
   type CreateTrajectoryRequest,
   type StartTranslationRunRequest,
   type TranslateWordRequest,
@@ -164,6 +167,22 @@ export function startTranslationRun(
   return call(token, "POST", `/trajectories/${encodeURIComponent(id)}/translation-run`, body, (j) =>
     TranslationRunResponse.parse(j),
   );
+}
+
+/** Reads the trajectory's practice sets, and how many translated words there are to choose from. */
+export function listPracticeSets(token: string, id: string): Promise<ApiResult<PracticeSetListResponse>> {
+  return call(token, "GET", `/trajectories/${encodeURIComponent(id)}/practice-sets`, undefined, (j) =>
+    PracticeSetListResponse.parse(j),
+  );
+}
+
+/** Creates a practice set. The body may lack its number of words: the API's refusal then carries the message. */
+export function createPracticeSet(
+  token: string,
+  id: string,
+  body: Partial<CreatePracticeSetRequest>,
+): Promise<ApiResult<PracticeSet>> {
+  return call(token, "POST", `/trajectories/${encodeURIComponent(id)}/practice-sets`, body, (j) => PracticeSet.parse(j));
 }
 
 /** Reads a practice session with its words in order; status 404 means the user cannot read it. */

@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
+import { PracticeSection } from "./PracticeSection.tsx";
 import { Upload } from "./Upload.tsx";
 import {
   getTrajectory,
@@ -93,6 +94,8 @@ export function TrajectoryPage(): ReactNode {
   const sort = params.get("sort") ?? DEFAULT_WORD_SORT;
   const pageParam = params.get("page") ?? "1";
   const [refresh, setRefresh] = useState(0);
+  /** Rises with each first translation of a word, which changes the practice section but loads no words again. */
+  const [firstTranslations, setFirstTranslations] = useState(0);
   const [words, setWords] = useState<Words>({ kind: "loading" });
   const [opened, setOpened] = useState<Record<string, Opened>>({});
   const [translations, setTranslations] = useState<Record<string, TranslationState>>({});
@@ -309,7 +312,10 @@ export function TrajectoryPage(): ReactNode {
       const token = await auth.getAccessToken();
       const result = token === null ? undefined : await translateWord(token, trajectoryId, wordId, { again });
       const translation = result?.ok === true ? result.value.translation : null;
-      if (translation !== null) markTranslated(wordId);
+      if (translation !== null) {
+        markTranslated(wordId);
+        if (!again) setFirstTranslations((n) => n + 1);
+      }
       setTranslations((t) => {
         const current = t[wordId];
         if (current === undefined) return t;
@@ -390,6 +396,7 @@ export function TrajectoryPage(): ReactNode {
           </p>
           <p>{`${String(detail.bookCount)} books, ${String(detail.wordCount)} words, ${String(detail.lookupCount)} lookups`}</p>
           <Upload trajectoryId={trajectoryId} onUploaded={onUploaded} />
+          <PracticeSection key={trajectoryId} trajectoryId={trajectoryId} refreshKey={refresh + firstTranslations} />
           {detail.wordCount === 0 && <p>No words yet. Upload a Kindle vocab.db first.</p>}
           {detail.wordCount > 0 && (
             <p>

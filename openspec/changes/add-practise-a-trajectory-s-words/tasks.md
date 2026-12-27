@@ -81,7 +81,7 @@
   - Tests: app/web/test/PracticeResult.test.tsx
   - Notes: `endPracticeSession` with the 35-second time limit. A last "Don't know" keeps its meaning on screen until "Next".
 
-- [ ] 1.13 Web: Practice section with the form on the trajectory page
+- [x] 1.13 Web: Practice section with the form on the trajectory page
   - Depends on: 1.12
   - Scenarios: Form is disabled without translated words; Form says how many words there are to choose from; Number of words to choose from ignores the book filter; Form follows new translations without a reload; Too many words shows a message
   - Files: app/web/src/PracticeSection.tsx, app/web/src/TrajectoryPage.tsx, app/web/src/api.ts
