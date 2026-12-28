@@ -1,6 +1,6 @@
 # 0004 OpenSpec capabilities
 
-Status: accepted (2026-10-27; owner decisions of 2026-10-26 and 2026-10-27; split by content on 2026-11-14, when the repository became app-only)
+Status: accepted (2026-10-27; owner decisions of 2026-10-26 and 2026-10-27; split by content on 2026-11-14, when the repository became app-only; `navigation` added by owner decision of 2026-12-28)
 
 ## Context
 
@@ -8,7 +8,7 @@ OpenSpec is the format for the app's intent, design and tasks. Requirements live
 
 ## Decision
 
-- The capabilities are `vocab-import`, `trajectories`, `enrichment`, `practice` and `auth`.
+- The capabilities are `vocab-import`, `trajectories`, `enrichment`, `practice`, `auth` and `navigation` (the frame every page shares: the header and what holds for every page).
 - New capabilities need an owner decision.
 
 ## Alternatives

@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   Kindle Vocab: a web app for practising the words looked up on a Kindle. docs/brief.md is the
   source of truth; ADRs live in docs/adr/.
-  Capabilities (new ones need an owner decision): vocab-import, trajectories, enrichment, practice, auth
+  Capabilities (new ones need an owner decision): vocab-import, trajectories, enrichment, practice, auth, navigation
   Change ids are verb-led kebab-case (add-vocab-import, fix-..., change-...) and double as branch names.
   Every change records its complexity in .openspec.yaml as `x-complexity: small | medium | large`:
     small = one capability, no schema or contract change
