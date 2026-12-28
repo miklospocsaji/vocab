@@ -1,1 +1,4 @@
-/* The sign-in page's own styles: not implemented. */
+/* The sign-in page's own styles. */
+.sign-in { min-height: 100dvh; max-width: 1080px; margin: auto; padding: 28px 24px; display: grid; align-content: center; gap: 26px; }
+.sign-in h1 { font-size: 24px; }
+.sign-in blockquote { font: 400 clamp(30px, 6.6vw, 68px) / 1.2 var(--read); text-wrap: pretty; }

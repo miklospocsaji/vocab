@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Sign-in page at every address, and one health call in App
+- [x] 1.1 Sign-in page at every address, and one health call in App
   - Scenarios: Signed-out visitor sees name, health and sign-in button; Sign-in page shows the marked book sentence; Sign-in page is shown at any address; Sign in starts the managed login redirect; Unavailable sign-in disables the button; Sign-in page fits a phone; Signed-out visitor sees no version; Signed-out visitor sees no trajectories
   - Files: app/web/src/App.tsx, app/web/src/Health.tsx, app/web/src/SignInPage.tsx, app/web/src/SignInPage.css, app/web/src/main.tsx
   - Tests: app/web/test/SignInPage.test.tsx, app/web/test/App.test.tsx, app/web/test/Version.test.tsx
