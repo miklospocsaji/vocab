@@ -51,6 +51,27 @@ export {
   WordTranslation,
   WordTranslationResponse,
 } from "./enrichment.ts";
+// Practising a trajectory's words (change add-practise-a-trajectory-s-words).
+export {
+  AnswerPracticeWordRequest,
+  AnswerPracticeWordResponse,
+  CreatePracticeSetRequest,
+  PRACTICE_ANSWER_RESULTS,
+  PRACTICE_MESSAGES,
+  PRACTICE_SET_MAX_WORDS,
+  PRACTICE_SET_NAME_MAX,
+  PracticeAnswer,
+  PracticeAnswerResult,
+  PracticeResult,
+  PracticeSession,
+  PracticeSessionState,
+  PracticeSessionWord,
+  PracticeSet,
+  PracticeSetListResponse,
+  PracticeSetName,
+  PracticeTranslation,
+} from "./practice.ts";
+export type { PracticeChooser } from "./practice.ts";
 // Translation runs (change add-translate-many-words-at-once-and).
 export {
   StartTranslationRunRequest,

@@ -8,6 +8,9 @@ import { createTrajectoryLookups } from "./0006-create-trajectory-lookups.ts";
 import { indexTrajectoryWordsAndLookups } from "./0007-index-trajectory-words-and-lookups.ts";
 import { createWordTranslations } from "./0008-create-word-translations.ts";
 import { createTranslationRuns } from "./0009-create-translation-runs.ts";
+import { createPracticeSets } from "./0010-create-practice-sets.ts";
+import { createPracticeSessions } from "./0011-create-practice-sessions.ts";
+import { createPracticeAnswers } from "./0012-create-practice-answers.ts";
 
 /**
  * Every migration, in the order they apply (ADR 0007). Append only: never edit, reorder or
@@ -24,4 +27,7 @@ export const migrations: readonly Migration[] = [
   indexTrajectoryWordsAndLookups,
   createWordTranslations,
   createTranslationRuns,
+  createPracticeSets,
+  createPracticeSessions,
+  createPracticeAnswers,
 ];
