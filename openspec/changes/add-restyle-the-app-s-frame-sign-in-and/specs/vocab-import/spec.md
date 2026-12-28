@@ -25,7 +25,7 @@ A trajectory's page SHALL have a file field labelled "Kindle vocab.db" and an "U
 
 #### Scenario: Upload control fits a phone
 - **WHEN** a trajectory's page with the upload controls and a result is rendered at 390 × 844 with touch input
-- **THEN** no element is wider than the screen, and the file field and the button can be seen and tapped
+- **THEN** no element is wider than the screen, and the file field and the button can be seen and tapped and are each at least 44px high
 
 ### Requirement: Web app uploads on a trajectory's page
 The upload SHALL be on a trajectory's page only, not in the trajectory list. After an upload that added at least one word or lookup, the totals, book filter and table SHALL show the new data without a reload, keeping the chosen book and sort, going to page 1 and keeping the result message. An upload that added nothing, or was refused or failed, SHALL leave them as they were.
