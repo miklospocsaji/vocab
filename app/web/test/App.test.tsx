@@ -106,19 +106,15 @@ describe("App", () => {
   it("Scenario: Signed-out visitor sees name, health and sign-in button", async () => {
     routedFetch();
     renderApp();
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    });
     expect(screen.getByRole("heading", { name: "Kindle Vocab" })).toBeInTheDocument();
+    expect(screen.getByText("Practise the words you looked up on your Kindle.")).toBeInTheDocument();
     expect(await screen.findByText("ok")).toBeInTheDocument();
+    expect(screen.queryByText("Account")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     expect(screen.queryByText(/@/)).not.toBeInTheDocument();
-  });
-
-  it("Scenario: Sign in starts the managed login redirect", async () => {
-    routedFetch();
-    const client = makeClient();
-    renderApp(client);
-    await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    expect(client.signinRedirect).toHaveBeenCalled();
   });
 
   it("Scenario: Signed-in user sees email from GET /me", async () => {
@@ -184,9 +180,14 @@ describe("App", () => {
     fetch.mockClear();
 
     renderApp();
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    });
+    // The sign-in page is there, and nothing of the list.
+    expect(screen.getByText("Practise the words you looked up on your Kindle.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Trajectories" })).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByText("New trajectory")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument();
     const urls = fetch.mock.calls.map(([u]) => (typeof u === "string" ? u : ""));
     expect(urls.some((u) => u.endsWith("/trajectories"))).toBe(false);

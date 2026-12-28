@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
@@ -142,10 +142,13 @@ describe("Version line", () => {
     control.unmount();
 
     renderApp(false);
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    });
     expect(await screen.findByText("ok")).toBeInTheDocument();
+    expect(screen.getByText("Practise the words you looked up on your Kindle.")).toBeInTheDocument();
     expect(screen.queryByText(/Version:/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Kindle Vocab" })).toBeInTheDocument();
+    expect(screen.queryByText(/3a0ec98/)).not.toBeInTheDocument();
   });
 
   it("Scenario: Version line fits a phone", async () => {
