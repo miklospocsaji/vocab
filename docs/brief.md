@@ -46,16 +46,16 @@ Real files usually carry more: `BOOK_INFO.asin` and `guid`, `WORDS.profileid`, `
 ### Practice
 
 - Scheduling uses FSRS (via the `ts-fsrs` library); never a home-made algorithm.
-- A review shows the word in the user's own book sentence first, then reveals translation and examples.
+- A review shows the word alone; its book sentence is shown on request, before or after the answer. The answer shows the translation, the books and, later, examples (ADR 0009).
 - Users can filter practice by trajectory and by book, and mark words as known or as ignored.
 
 ### UX process
 
-- The owner wants alternatives, not a single design. Before the first UI work, three distinct directions are made as clickable prototypes, for desktop and mobile. Starting candidates:
+- The owner wanted alternatives, not a single design, so three distinct directions were made as clickable prototypes, for desktop and mobile. The starting candidates:
   - **Context-first cloze:** the book sentence with the word blanked; reveal gives translation and examples.
   - **Mobile swipe triage:** swipe to mark known or to drill, feeding FSRS.
   - **Book shelf:** each book is a deck with progress; practise words from the book being read now.
-- The owner picks or blends one. The result is frozen as a design system (tokens, components, layouts) that every later UI change must follow; screenshots are checked against it.
+- The owner blended them on 28 December 2026 (ADR 0009). The result is the design system in `docs/design-system.md` (tokens, components, layouts), which every later UI change must follow; screenshots are checked against it.
 
 ### Non-functional
 
@@ -90,7 +90,7 @@ Decided on 26–27 October 2026 and treated as requirements.
 - [x] **Languages:** English → Hungarian first; the enrichment eval set starts with this pair.
 - [x] **Users:** owner only. Admin-created Cognito users, no sign-up page; the data model stays multi-user.
 - [x] **Fixture data:** an anonymised copy in git, produced by a committed script that keeps the structure and real sentences from a few books and strips device IDs and ASINs.
-- [x] **UX direction:** decide after the three prototypes; no leaning before then.
+- [x] **UX direction (28 December 2026):** a blend of the three prototypes: the look of the sentence prototype and the swiped card of the triage one, with no grouping by book yet (ADR 0009).
 - [x] **Domain:** web app at `vocab.logtion.app`, API at `api.vocab.logtion.app`. The owner's domain `logtion.app` delegates `vocab.logtion.app` to a Route 53 hosted zone in the app's AWS account (NS records added at the owner's DNS). Certificates come from ACM with DNS validation; the CloudFront certificate must be issued in us-east-1, while the API certificate lives in eu-central-1.
 - [x] **Translation model (22 December 2026):** `openai.gpt-oss-120b-1:0` on Bedrock in both environments, set per environment in `infra/config.ts`, after the trial in `evals/enrichment/` (ADR 0008).
 - [x] **Environments (27 November 2026):** two, `test` and `prod`, in the app's own AWS account (100159507559), replacing a preview per pull request. `test` runs the `test` branch, which is `master` plus at most one feature branch, at `test.vocab.logtion.app` and `api.test.vocab.logtion.app`. Its database is rebuilt on every deploy of a new commit. `prod` runs `master`. Both share one Aurora cluster, with one database each (ADRs 0006 and 0007).

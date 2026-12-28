@@ -14,7 +14,7 @@ Kindle Vocab: a web app for practising the words looked up on a Kindle. `docs/br
 ## Repo map
 
 - `openspec/`: specs (`specs/`), active changes (`changes/`), conventions (`config.yaml`)
-- `docs/`: brief and ADRs
+- `docs/`: brief, ADRs and the design system: `design-system.md`, with its clickable prototype in `design/`
 - `app/contracts`: zod contracts
 - `app/domain`: pure domain logic (the `vocab.db` importer)
 - `app/api`: Lambda handlers, the `Db` interface (Data API in AWS, PGlite in tests) and the migrations
@@ -30,5 +30,6 @@ Kindle Vocab: a web app for practising the words looked up on a Kindle. `docs/br
 - Tests name the scenario they prove: `it("Scenario: <exact title>", …)`.
 - TypeScript is strict and erasable-only (no enums, namespaces or parameter properties), so `node file.ts` runs it directly.
 - Pin dependencies exactly (`--save-exact`).
+- Every change to the web app's look, layout or wording follows `docs/design-system.md` (ADR 0009). Read it before you design, build or review a page. Use the tokens and classes of `app/web/src/design.css`; never a literal colour or font, or a new inline style for something a class covers.
 - Record significant decisions as ADRs: `docs/adr/NNNN-title.md`.
 - Never commit secrets or `docs/vocab.db`.

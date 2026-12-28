@@ -1,0 +1,92 @@
+/* The design system's tokens, base styles and shared components (ADR 0009, docs/design-system.md).
+   A page adds only what is its own, in a CSS file beside it. Colours come from the tokens alone. */
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#ffdc4a, #17150c);
+  --ink: light-dark(#17150c, #ffe680);
+  --paper: light-dark(#fff, #2a2614);
+  --paper-ink: light-dark(#17150c, #fff3bf);
+  --line: light-dark(#17150c38, #ffe68045);
+  --quiet: light-dark(#4d4413, #d2c078);
+  --main: light-dark(#17150c, #ffdc4a);
+  --on-main: light-dark(#fff, #17150c);
+  --know: light-dark(#0b6b3a, #7fdc9f);
+  --on-know: light-dark(#fff, #0a2413);
+  --dont: light-dark(#b3231a, #ff9d8f);
+  --on-dont: light-dark(#fff, #3a0b06);
+  /* The looked-up word in a sentence: on the ground, and on paper. */
+  --mark: light-dark(#fff, #ffdc4a);
+  --mark-paper: #ffdc4a;
+  --mark-ink: #17150c;
+  --read: "Newsreader Variable", Georgia, serif;
+  --ui: "Instrument Sans Variable", system-ui, sans-serif;
+  --round: 99px;
+  --soft: 18px;
+}
+
+/* Base */
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; min-height: 100dvh; background: var(--ground); color: var(--ink); font: 17px/1.5 var(--ui); }
+h1, h2, h3, p, ul, ol, dl, dd, blockquote, fieldset { margin: 0; padding: 0; border: 0; }
+ul, ol { list-style: none; }
+h1 { font: 500 clamp(36px, 7vw, 58px) / 1.05 var(--read); text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font: 500 28px/1.15 var(--read); }
+h3 { font-size: 17px; }
+a { color: inherit; text-underline-offset: 4px; }
+button, input, select, summary { font: inherit; color: inherit; }
+::placeholder { color: inherit; opacity: 0.7; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+button:disabled { opacity: 0.5; cursor: default; }
+mark { background: var(--mark); color: var(--mark-ink); border-radius: 4px; padding: 0 0.12em; }
+.sheet mark, .card mark { background: var(--mark-paper); }
+.quiet { color: var(--quiet); font-size: 15px; }
+
+/* Page layout */
+.page { max-width: 1080px; margin: auto; padding: 18px 20px 56px; display: grid; gap: 26px; }
+.head { display: grid; gap: 8px; }
+.stack { display: grid; gap: 14px; align-content: start; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.two { display: grid; gap: 34px; }
+.sheet { background: var(--paper); color: var(--paper-ink); border-radius: var(--soft); padding: 22px; display: grid; gap: 14px; }
+.sheet .quiet, .card .quiet { color: inherit; opacity: 0.78; }
+
+/* Controls */
+.btn { display: inline-grid; place-items: center; min-height: 48px; padding: 6px 22px; border: 2px solid currentColor; border-radius: var(--round); background: none; color: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.btn.main { background: var(--main); color: var(--on-main); border-color: var(--main); }
+.btn.know { background: var(--know); color: var(--on-know); border-color: var(--know); }
+.btn.dont { background: var(--dont); color: var(--on-dont); border-color: var(--dont); }
+.btn.small { min-height: 44px; padding: 4px 16px; font-size: 15px; border-width: 1.5px; }
+.link { min-height: 44px; padding: 0 4px; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.field { display: grid; gap: 6px; font-size: 15px; }
+.field input, .field select, .pick { width: 100%; min-height: 52px; padding: 0 18px; border: 2px solid var(--ink); border-radius: var(--round); background: var(--paper); color: var(--paper-ink); font-size: 17px; text-overflow: ellipsis; }
+.sheet .field input, .sheet .field select { border-color: currentColor; }
+
+/* Messages, confirmations and progress */
+.msg { font-weight: 600; }
+.msg.bad { justify-self: start; padding: 10px 16px; border-radius: 12px; background: var(--dont); color: var(--on-dont); }
+.ask { display: grid; gap: 12px; padding: 16px 18px; border: 2px solid currentColor; border-radius: var(--soft); }
+.bar { height: 12px; display: flex; overflow: hidden; border-radius: 9px; background: var(--line); }
+.bar i { display: block; height: 100%; background: var(--main); }
+
+/* Lists of trajectories and practice sets */
+.items > li { display: grid; gap: 12px; padding: 20px 0; border-top: 1.5px solid var(--line); }
+.items > li:last-child { border-bottom: 1.5px solid var(--line); }
+.items .name { font: 500 27px/1.15 var(--read); overflow-wrap: anywhere; }
+.items .line { display: grid; gap: 12px; }
+
+@media (min-width: 600px) {
+  .items .line { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px; }
+}
+@media (min-width: 760px) {
+  .page { padding-top: 28px; }
+  .two { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
+
+/* Only until every page is in the design: keeps a page that has no class on its <main> usable.
+   The change that restyles the last page removes this block. */
+main:not([class]) { max-width: 1080px; margin: auto; padding: 18px 20px 56px; }
+main:not([class]) :is(h1, h2, p, form, ul, table) { margin-block: 0.6em; }
