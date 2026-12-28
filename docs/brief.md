@@ -86,7 +86,7 @@ Every stack lives in eu-central-1. The one exception is a small certificate stac
 
 Decided on 26–27 October 2026 and treated as requirements.
 
-- [x] **Capabilities:** `vocab-import`, `trajectories`, `enrichment`, `practice`, `auth`. New ones need an owner decision.
+- [x] **Capabilities:** `vocab-import`, `trajectories`, `enrichment`, `practice`, `auth`, and since 28 December 2026 `navigation`, the frame every page shares. New ones need an owner decision.
 - [x] **Languages:** English → Hungarian first; the enrichment eval set starts with this pair.
 - [x] **Users:** owner only. Admin-created Cognito users, no sign-up page; the data model stays multi-user.
 - [x] **Fixture data:** an anonymised copy in git, produced by a committed script that keeps the structure and real sentences from a few books and strips device IDs and ASINs.
