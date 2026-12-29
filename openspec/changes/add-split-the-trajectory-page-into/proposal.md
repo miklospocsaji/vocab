@@ -37,11 +37,11 @@ The trajectory page holds the upload, the practice sets, the filters, the transl
 - **Requirements that keep their old wording.** A change holds at most 10 deltas, and this one uses all 10. They go to the requirements whose behaviour changes. These keep "the page" or "the trajectory page" although their content moves, because what they demand is the same: "Web app shows the words in a paged table", "Web app filters and sorts the table, kept in the address", "Words show whether they are translated", "Web app starts a translation run", "Web app uploads a vocab.db into a trajectory" and "Practice page shows one word at a time". The new requirement in `navigation` settles which page is meant: the one that holds that content.
 - **"Trajectory page has a Practice section" keeps its title** for the same reason: a rename would be an eleventh delta. Its text describes the Practice page.
 - **Two similar names:** in the `practice` spec, "practice page" is the page of a running session. The new page is called "a trajectory's Practice page".
-- **Complexity: large.** By the definitions in `openspec/config.yaml`, a change to several capabilities is large, and this one touches four. It has no contract, schema or infrastructure change. The owner rated the previous, similar change medium, and may do so here.
+- **Complexity: medium**, by the owner's decision. By the definitions in `openspec/config.yaml`, a change to several capabilities is large, and this one touches four, but it has no contract, schema or infrastructure change. The owner rated the previous, similar change medium too.
 
 ### Choices the issue leaves open
 
-These are written as the most reasonable reading. The owner can change any of them.
+The owner has reviewed and accepted these.
 
 - **"See the words" and the "Words" tab open Words with all books, the default order and page 1.** The choices live in the address of Words, as the issue asks, and a chosen book could hide the words just added. The browser's Back button still restores them. This gives up today's behaviour of keeping the book and sort after an upload.
 - **"See the words" follows every upload the API accepts**, also one with "Nothing new in this file.", as in the prototype.
@@ -49,6 +49,7 @@ These are written as the most reasonable reading. The owner can change any of th
 - **Practice reads the number of translated words when it is opened.** It does not follow a run that is still going on while it is shown; the progress is on Words.
 - **The new set's field is labelled "Name"**, as in the current spec, not "Name (optional)" as in the prototype. The owner decided the same for the "New trajectory" form.
 - **The sheet says "Random words from your <n> translated words."**, the prototype's sentence, which contains today's "<n> translated words".
+- **Leaving Upload while an upload is running gets no special handling.** The owner has no preference and asked for whatever is easiest to implement. That is to add nothing: no warning, no cancelling of the request, and no "Uploading…" or result message when the user comes back. The API stores the upload completely or not at all, and the same file can be uploaded again, so no data is at risk. No requirement covers this case, so later steps need not build or test anything for it.
 
 ## Capabilities
 
