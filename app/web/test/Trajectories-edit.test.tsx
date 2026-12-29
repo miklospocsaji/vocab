@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
@@ -66,9 +67,11 @@ function routedFetch(opts: { list: unknown[]; patch?: () => Promise<Response>; d
 
 function renderIt() {
   render(
-    <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
-      <Gate />
-    </AuthProvider>,
+    <MemoryRouter>
+      <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
+        <Gate />
+      </AuthProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -165,7 +168,7 @@ describe("Trajectories rename, delete and phone fit", () => {
     await waitFor(() => {
       expect(screen.queryByText("German reading")).not.toBeInTheDocument();
     });
-    expect(screen.getByText("English → Hungarian", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "English → Hungarian" })).toBeInTheDocument();
     const del = edits(fetch, "DELETE");
     expect(del).toHaveLength(1);
     expect((del[0]?.[0] as string)).toContain(`/trajectories/${T2.id}`);
@@ -198,8 +201,8 @@ describe("Trajectories rename, delete and phone fit", () => {
       }
       expect(el.getAttribute("width") === null || Number(el.getAttribute("width")) <= 390).toBe(true);
     }
-    // Each row's "Upload" button is disabled until a file is chosen: choose a small one in
-    // every upload field, so the loop below can still assert that every control is enabled.
+    // Until the list loses its upload, each row has an "Upload" button that is disabled without a
+    // file: choose one, so the loop below can assert that every control is enabled.
     for (const field of screen.queryAllByLabelText("Kindle vocab.db")) {
       await userEvent.upload(field, new File([new Uint8Array([1])], "vocab.db"));
     }
