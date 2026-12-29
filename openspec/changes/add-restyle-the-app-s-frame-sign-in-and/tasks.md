@@ -27,7 +27,7 @@
   - Tests: app/web/test/Trajectories.test.tsx, app/web/test/Trajectories-edit.test.tsx, app/web/test/TrajectoryPage.test.tsx
   - Notes: `loadError` and `createError`, the row's `.line` with "Upload" as a link, and `NameLink` and the use of `Upload` go. The list now always needs a router, so both list test files render it in a `MemoryRouter`; `Trajectories-edit.test.tsx` also stops looking for the languages in a `span`. Rename and delete keep working as today, `window.confirm` included, until 1.5.
 
-- [ ] 1.5 Trajectory list: rename form and the delete confirmation in the page
+- [x] 1.5 Trajectory list: rename form and the delete confirmation in the page
   - Depends on: 1.4
   - Scenarios: Rename saves the new name; Cancel keeps the old name; Refused rename keeps the field open; Delete asks for confirmation; Confirmed delete removes the trajectory from the list; Declined delete keeps the trajectory; Failed delete shows the message and keeps the trajectory; Trajectory screen fits a phone
   - Files: app/web/src/Trajectories.tsx, app/web/src/Trajectories.css

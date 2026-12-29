@@ -1,5 +1,5 @@
 import { LANGUAGE_CODES, LANGUAGE_NAMES, Language, type Trajectory } from "@vocab/contracts";
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Link } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
@@ -9,9 +9,17 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
   const auth = useAuth();
   const t = props.item;
   const address = `/trajectories/${t.id}`;
-  const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<"idle" | "renaming" | "deleting">("idle");
   const [draft, setDraft] = useState(t.name);
   const [error, setError] = useState<string | undefined>(undefined);
+  /** A deletion is running: the row's buttons are disabled, so that it is sent only once. */
+  const [busy, setBusy] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+
+  function show(next: typeof mode) {
+    setMode(next);
+    setError(undefined);
+  }
 
   async function save() {
     setError(undefined);
@@ -19,7 +27,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
     if (token === null) return;
     const result = await renameTrajectory(token, t.id, draft);
     if (result.ok) {
-      setEditing(false);
+      setMode("idle");
       props.onChange(result.value);
     } else {
       setError(result.message);
@@ -27,42 +35,50 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
   }
 
   async function remove() {
-    if (!window.confirm(`Delete trajectory ${t.name}?`)) return;
+    setBusy(true);
+    setError(undefined);
     const token = await auth.getAccessToken();
-    if (token === null) return;
-    const result = await deleteTrajectory(token, t.id);
-    if (result.ok) props.onDeleted(t.id);
-    else setError(result.message);
+    const result = token === null ? undefined : await deleteTrajectory(token, t.id);
+    setBusy(false);
+    if (result?.ok === true) props.onDeleted(t.id);
+    else setError(result?.message);
   }
 
   return (
     <li>
-      {editing ? (
+      {mode === "renaming" ? (
         <form
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
           }}
         >
-          <input
-            type="text"
-            aria-label="Name"
-            style={{ maxWidth: "100%", boxSizing: "border-box", display: "block" }}
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-            }}
-          />
-          <button type="submit">Save</button>{" "}
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(false);
-              setError(undefined);
-            }}
-          >
-            Cancel
-          </button>
+          <label className="field">
+            Name
+            <input
+              type="text"
+              autoFocus
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+              }}
+            />
+          </label>
+          <div className="row">
+            <button type="submit" className="btn main">
+              Save
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                show("idle");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
         </form>
       ) : (
         <div className="line">
@@ -81,15 +97,46 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
             <button
               type="button"
               className="link"
+              disabled={busy}
               onClick={() => {
                 setDraft(t.name);
-                setEditing(true);
+                show("renaming");
               }}
             >
               Rename
             </button>
-            <button type="button" className="link" onClick={() => void remove()}>
+            {/* The focus stays here when the confirmation opens, so Enter pressed twice cannot delete. */}
+            <button
+              ref={deleteButton}
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                show("deleting");
+              }}
+            >
               Delete
+            </button>
+          </div>
+        </div>
+      )}
+      {mode === "deleting" && (
+        <div className="ask" role="group" aria-label="Confirm the deletion">
+          <p>{`Delete trajectory ${t.name}? Its words, translations and practice go with it.`}</p>
+          <div className="row">
+            <button type="button" className="btn dont" disabled={busy} onClick={() => void remove()}>
+              Yes, delete
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                show("idle");
+                deleteButton.current?.focus();
+              }}
+            >
+              Cancel
             </button>
           </div>
         </div>
