@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Web app lists and creates trajectories
-A signed-in user SHALL see a "Trajectories" heading on the home page and a row per trajectory with its name, its two languages by English name, and "Upload", a link to the trajectory's page. An empty list SHALL say what to do next. A "New trajectory" form, beside the list or below it on a phone, with "Foreign language" and "Your language" selects ("Your language" defaults to Hungarian), an optional "Name" field and a "Create" button SHALL create a trajectory, which then appears in the list without a reload.
+A signed-in user SHALL see a "Trajectories" heading on the home page and a row per trajectory with its name, its two languages by English name, and "Upload", a link to the trajectory's page. An empty list SHALL say what to do next. A "New trajectory" form, beside the list or below it on a phone, with the selects "Foreign language" and "Your language" (by default Hungarian), an optional "Name" field and a "Create" button SHALL create a trajectory, which then appears in the list without a reload.
 
 #### Scenario: Signed-in user sees their trajectories
 - **WHEN** a signed-in user's home page loads and `GET /trajectories` returns two trajectories
