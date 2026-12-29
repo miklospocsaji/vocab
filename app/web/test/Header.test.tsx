@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
@@ -74,6 +74,26 @@ function serve(email = EMAIL) {
   );
 }
 
+/** Stands in for the browser's Back button, which is outside the page. */
+function BrowserBack() {
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigate(-1);
+      }}
+    >
+      browser-back
+    </button>
+  );
+}
+
+/** Goes back without a press on the page: only a `click`, and no `pointerdown`, which would close the menu by itself. */
+function goBack() {
+  fireEvent.click(screen.getByRole("button", { name: "browser-back" }));
+}
+
 /** Opens the app at `address` for a signed-in user. */
 function openApp(address = "/") {
   const createClient = (() =>
@@ -91,6 +111,7 @@ function openApp(address = "/") {
       <AuthProvider createClient={createClient}>
         <App />
       </AuthProvider>
+      <BrowserBack />
     </MemoryRouter>,
   );
 }
@@ -255,6 +276,42 @@ describe("Account menu", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     expectMenuClosed();
+    expect(account()).toHaveFocus();
+  });
+
+  it("Scenario: Following the app name with the keyboard closes the Account menu", async () => {
+    serve();
+    openApp(T1_PATH);
+    await pageTitle(T1.name);
+    await openMenu();
+    // The app's name is right before "Account", which has the focus after the press.
+    await userEvent.tab({ shift: true });
+    const appName = screen.getByRole("link", { name: "Kindle Vocab" });
+    expect(appName).toHaveFocus();
+    // Moving the focus alone leaves the menu open: it is the change of page that closes it.
+    expect(screen.getByText(EMAIL)).toBeInTheDocument();
+
+    await userEvent.keyboard("{Enter}");
+    await pageTitle("Trajectories");
+    expectMenuClosed();
+    // The header stays, and with it the focus on the link that was followed.
+    expect(appName).toHaveFocus();
+
+    // The menu still opens on the new page.
+    await openMenu();
+  });
+
+  it("Scenario: Browser's Back closes the Account menu", async () => {
+    serve();
+    openApp();
+    await userEvent.click(await screen.findByRole("link", { name: T1.name }));
+    await pageTitle(T1.name);
+    await openMenu();
+
+    goBack();
+    await pageTitle("Trajectories");
+    expectMenuClosed();
+    // The button is the same one as before, so it keeps the focus.
     expect(account()).toHaveFocus();
   });
 });
