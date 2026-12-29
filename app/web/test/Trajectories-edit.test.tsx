@@ -186,6 +186,61 @@ describe("Trajectories rename, delete and phone fit", () => {
     expect(new Headers(patch[0]?.[1]?.headers).get("authorization")).toBe("Bearer tok-1");
   });
 
+  it("Scenario: Save puts the focus back on Rename", async () => {
+    routedFetch({ list: [T1, T2], patch: () => json({ ...T2, name: "Krimi" }, 200) });
+    renderIt();
+    const row = await rowOf("German reading");
+    await userEvent.click(within(row).getByRole("button", { name: "Rename" }));
+    const input = within(row).getByRole("textbox", { name: "Name" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "Krimi");
+    await userEvent.click(within(row).getByRole("button", { name: "Save" }));
+    await screen.findByRole("link", { name: "Krimi" });
+    const renamed = await rowOf("Krimi");
+    await waitFor(() => {
+      expect(within(renamed).getByRole("button", { name: "Rename" })).toHaveFocus();
+    });
+  });
+
+  it("Scenario: Save puts the focus back on Rename (after a refused name)", async () => {
+    const message = "You already have a trajectory named Krimi";
+    let sent = 0;
+    routedFetch({
+      list: [T1, T2],
+      patch: () => (sent++ === 0 ? json({ message }, 409) : json({ ...T2, name: "Krimi 2" }, 200)),
+    });
+    renderIt();
+    const row = await rowOf("German reading");
+    await userEvent.click(within(row).getByRole("button", { name: "Rename" }));
+    const input = within(row).getByRole("textbox", { name: "Name" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "Krimi{Enter}");
+    expect((await within(row).findByRole("alert")).textContent).toBe(message);
+    // The form is still open, so the focus stays in it.
+    expect(input).toHaveFocus();
+
+    await userEvent.type(input, " 2{Enter}");
+    await screen.findByRole("link", { name: "Krimi 2" });
+    const renamed = await rowOf("Krimi 2");
+    await waitFor(() => {
+      expect(within(renamed).getByRole("button", { name: "Rename" })).toHaveFocus();
+    });
+  });
+
+  it("Scenario: Cancel puts the focus back on Rename", async () => {
+    routedFetch({ list: [T1, T2] });
+    renderIt();
+    const row = await rowOf("German reading");
+    // Only closing the form moves the focus, not the list's appearing.
+    expect(document.body).toHaveFocus();
+    await userEvent.click(within(row).getByRole("button", { name: "Rename" }));
+    expect(within(row).getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.click(within(row).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(within(row).getByRole("button", { name: "Rename" })).toHaveFocus();
+    });
+  });
+
   it("Scenario: Cancel keeps the old name", async () => {
     const fetch = routedFetch({ list: [T1, T2] });
     renderIt();
