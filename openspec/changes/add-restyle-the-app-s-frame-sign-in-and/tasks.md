@@ -6,7 +6,7 @@
   - Tests: app/web/test/SignInPage.test.tsx, app/web/test/App.test.tsx, app/web/test/Version.test.tsx
   - Notes: `App` calls `useHealth()` once and checks the session before the routes; `TrajectoryRoute` goes. Until 1.2, the signed-in home page keeps its email address, version, health and "Sign out" as they are, fed by the health that `App` holds. `main.tsx` imports the fonts and `design.css` before `App.tsx`; no unit test sees that order.
 
-- [ ] 1.2 Header with the Account menu on the signed-in pages
+- [x] 1.2 Header with the Account menu on the signed-in pages
   - Depends on: 1.1
   - Scenarios: Header is on the list and on a trajectory's page; App name links to the list; Practice session has no header; Account menu is closed at first; Account menu opens on a press; Press outside closes the Account menu; Escape closes the Account menu; Header fits a phone; Signed-in user sees email from GET /me; Sign out ends the Cognito session; Signed-in user sees the short commit; Version comes from the existing health call; Version is shown when the database is unavailable; Short commit is shown as it is; No version while the health call runs; No version without a valid health response; Version line fits a phone
   - Files: app/web/src/Header.tsx, app/web/src/Header.css, app/web/src/App.tsx, app/web/src/Trajectories.tsx

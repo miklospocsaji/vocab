@@ -147,8 +147,8 @@ export function Trajectories() {
   }
 
   return (
-    <section>
-      <h2>Trajectories</h2>
+    <main>
+      <h1>Trajectories</h1>
       {items !== undefined &&
         (items.length === 0 ? (
           <p>No trajectories yet</p>
@@ -221,6 +221,6 @@ export function Trajectories() {
         <button type="submit">Create</button>
         {error !== undefined && <p role="alert">{error}</p>}
       </form>
-    </section>
+    </main>
   );
 }
