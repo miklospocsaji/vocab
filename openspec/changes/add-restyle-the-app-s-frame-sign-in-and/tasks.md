@@ -20,7 +20,7 @@
   - Tests: app/web/test/ControlHeights.test.tsx, app/web/test/Upload.test.tsx, app/web/test/TrajectoryPage.test.tsx, app/web/test/TrajectoryUpload.test.tsx
   - Notes: only the inline minimum heights of "<<<" and the file field are new; the upload and the practice page already behave as the other scenarios say. All of `Upload.test.tsx`, its error scenarios included, moves from the list to the trajectory's page, so that 1.4 can take the upload out of the list.
 
-- [ ] 1.4 Trajectory list: restyled rows, empty text and the New trajectory sheet
+- [x] 1.4 Trajectory list: restyled rows, empty text and the New trajectory sheet
   - Depends on: 1.2, 1.3
   - Scenarios: Signed-in user sees their trajectories; Upload in a row opens the trajectory's page; List has no file field; Empty list shows a message; Failed list request shows its message; Own language defaults to Hungarian; Created trajectory appears without a reload; Refused create shows the API's message; New trajectory form is beside the list on a wide screen; Trajectory page has the upload controls
   - Files: app/web/src/Trajectories.tsx, app/web/src/Trajectories.css

@@ -1,23 +1,14 @@
 import { LANGUAGE_CODES, LANGUAGE_NAMES, Language, type Trajectory } from "@vocab/contracts";
 import { useEffect, useState, type SyntheticEvent } from "react";
-import { Link, useInRouterContext } from "react-router";
+import { Link } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
-import { Upload } from "./Upload.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
-
-const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
-const wrap = { overflowWrap: "anywhere" } as const;
-
-// The list is also rendered outside a router (its own tests); there the link is a plain anchor.
-function NameLink(props: { id: string; name: string }) {
-  const inRouter = useInRouterContext();
-  const to = `/trajectories/${props.id}`;
-  return inRouter ? <Link to={to}>{props.name}</Link> : <a href={to}>{props.name}</a>;
-}
+import "./Trajectories.css";
 
 function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDeleted: (id: string) => void }) {
   const auth = useAuth();
   const t = props.item;
+  const address = `/trajectories/${t.id}`;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(t.name);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -56,7 +47,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           <input
             type="text"
             aria-label="Name"
-            style={{ ...control, display: "block" }}
+            style={{ maxWidth: "100%", boxSizing: "border-box", display: "block" }}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value);
@@ -74,16 +65,22 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
           </button>
         </form>
       ) : (
-        <div>
-          <strong style={{ ...wrap, display: "block" }}>
-            <NameLink id={t.id} name={t.name} />
-          </strong>
-          <span style={{ ...wrap, display: "block" }}>
-            {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
-          </span>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5em" }}>
+        <div className="line">
+          <div>
+            <Link className="name trajectories-name" to={address}>
+              {t.name}
+            </Link>
+            <p className="quiet">
+              {LANGUAGE_NAMES[t.foreignLanguage]} → {LANGUAGE_NAMES[t.ownLanguage]}
+            </p>
+          </div>
+          <div className="row">
+            <Link className="btn small" to={address}>
+              Upload
+            </Link>
             <button
               type="button"
+              className="link"
               onClick={() => {
                 setDraft(t.name);
                 setEditing(true);
@@ -91,14 +88,17 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
             >
               Rename
             </button>
-            <button type="button" onClick={() => void remove()}>
+            <button type="button" className="link" onClick={() => void remove()}>
               Delete
             </button>
           </div>
         </div>
       )}
-      <Upload trajectoryId={t.id} />
-      {error !== undefined && <p role="alert" style={wrap}>{error}</p>}
+      {error !== undefined && (
+        <p className="msg bad" role="alert">
+          {error}
+        </p>
+      )}
     </li>
   );
 }
@@ -109,7 +109,8 @@ export function Trajectories() {
   const [foreign, setForeign] = useState<Language>("en");
   const [own, setOwn] = useState<Language>("hu");
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [loadError, setLoadError] = useState<string | undefined>(undefined);
+  const [createError, setCreateError] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const state = { cancelled: false };
@@ -119,7 +120,7 @@ export function Trajectories() {
       const result = await listTrajectories(token);
       if (state.cancelled) return;
       if (result.ok) setItems(result.value);
-      else setError(result.message);
+      else setLoadError(result.message);
     })();
     return () => {
       state.cancelled = true;
@@ -129,7 +130,7 @@ export function Trajectories() {
 
   async function onSubmit(event: SyntheticEvent) {
     event.preventDefault();
-    setError(undefined);
+    setCreateError(undefined);
     const token = await auth.getAccessToken();
     if (token === null) return;
     const trimmed = name.trim();
@@ -142,38 +143,48 @@ export function Trajectories() {
       setItems((current) => [...(current ?? []), result.value]);
       setName("");
     } else {
-      setError(result.message);
+      setCreateError(result.message);
     }
   }
 
   return (
-    <main>
+    <main className="page trajectories">
       <h1>Trajectories</h1>
-      {items !== undefined &&
-        (items.length === 0 ? (
-          <p>No trajectories yet</p>
-        ) : (
-          <ul>
-            {items.map((t) => (
-              <Row
-                key={t.id}
-                item={t}
-                onChange={(u) => {
-                  setItems((cur) => (cur ?? []).map((x) => (x.id === u.id ? u : x)));
-                }}
-                onDeleted={(id) => {
-                  setItems((cur) => (cur ?? []).filter((x) => x.id !== id));
-                }}
-              />
-            ))}
-          </ul>
-        ))}
-      <form onSubmit={(e) => void onSubmit(e)}>
-        <p>
-          <label>
-            Foreign language{" "}
+      <div className="two">
+        <div className="stack">
+          {loadError !== undefined && (
+            <p className="msg bad" role="alert">
+              {loadError}
+            </p>
+          )}
+          {items?.length === 0 && loadError === undefined && (
+            <p className="trajectories-empty">
+              No trajectories yet. Create one for each language you read in, then upload your Kindle&apos;s words into
+              it.
+            </p>
+          )}
+          {items !== undefined && items.length > 0 && (
+            <ul className="items">
+              {items.map((t) => (
+                <Row
+                  key={t.id}
+                  item={t}
+                  onChange={(u) => {
+                    setItems((cur) => (cur ?? []).map((x) => (x.id === u.id ? u : x)));
+                  }}
+                  onDeleted={(id) => {
+                    setItems((cur) => (cur ?? []).filter((x) => x.id !== id));
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+        <form className="sheet" onSubmit={(e) => void onSubmit(e)}>
+          <h2>New trajectory</h2>
+          <label className="field">
+            Foreign language
             <select
-              style={control}
               value={foreign}
               onChange={(e) => {
                 setForeign(Language.parse(e.target.value));
@@ -186,12 +197,9 @@ export function Trajectories() {
               ))}
             </select>
           </label>
-        </p>
-        <p>
-          <label>
-            Your language{" "}
+          <label className="field">
+            Your language
             <select
-              style={control}
               value={own}
               onChange={(e) => {
                 setOwn(Language.parse(e.target.value));
@@ -204,23 +212,27 @@ export function Trajectories() {
               ))}
             </select>
           </label>
-        </p>
-        <p>
-          <label>
-            Name{" "}
+          <label className="field">
+            Name
             <input
               type="text"
-              style={control}
+              placeholder={`${LANGUAGE_NAMES[foreign]} → ${LANGUAGE_NAMES[own]}`}
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
               }}
             />
           </label>
-        </p>
-        <button type="submit">Create</button>
-        {error !== undefined && <p role="alert">{error}</p>}
-      </form>
+          <button type="submit" className="btn main">
+            Create
+          </button>
+          {createError !== undefined && (
+            <p className="msg bad" role="alert">
+              {createError}
+            </p>
+          )}
+        </form>
+      </div>
     </main>
   );
 }
