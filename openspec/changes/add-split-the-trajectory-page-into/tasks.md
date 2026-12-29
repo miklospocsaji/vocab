@@ -6,7 +6,7 @@
   - Tests: app/web/test/Trajectories-edit.test.tsx, app/web/test/Trajectories.test.tsx, app/web/test/App.test.tsx
   - Notes: only the two focus scenarios are new; the others already have passing tests. After a refused name the focus stays in the form. "Upload" keeps its address until 1.4.
 
-- [ ] 1.2 Header: the Account menu closes when the page changes
+- [x] 1.2 Header: the Account menu closes when the page changes
   - Scenarios: App name links to the list; Practice session has no header; Account menu is closed at first; Account menu opens on a press; Press outside closes the Account menu; Escape closes the Account menu; Following the app name with the keyboard closes the Account menu; Browser's Back closes the Account menu; Header fits a phone
   - Files: app/web/src/Header.tsx
   - Tests: app/web/test/Header.test.tsx
