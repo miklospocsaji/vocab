@@ -14,7 +14,17 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
   const [error, setError] = useState<string | undefined>(undefined);
   /** A deletion is running: the row's buttons are disabled, so that it is sent only once. */
   const [busy, setBusy] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
+  /** The rename form is closing: "Rename" gets the focus as soon as it is rendered again. */
+  const focusRename = useRef(false);
+
+  useEffect(() => {
+    // Cleared at every change of mode, so that it never moves the focus at a later one.
+    const wanted = focusRename.current;
+    focusRename.current = false;
+    if (wanted && mode === "idle") renameButton.current?.focus();
+  }, [mode]);
 
   function show(next: typeof mode) {
     setMode(next);
@@ -27,6 +37,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
     if (token === null) return;
     const result = await renameTrajectory(token, t.id, draft);
     if (result.ok) {
+      focusRename.current = true;
       setMode("idle");
       props.onChange(result.value);
     } else {
@@ -73,6 +84,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
               type="button"
               className="btn"
               onClick={() => {
+                focusRename.current = true;
                 show("idle");
               }}
             >
@@ -95,6 +107,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
               Upload
             </Link>
             <button
+              ref={renameButton}
               type="button"
               className="link"
               disabled={busy}

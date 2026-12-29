@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Trajectory list: closing the rename form focuses "Rename" again
+- [x] 1.1 Trajectory list: closing the rename form focuses "Rename" again
   - Scenarios: Rename saves the new name; Save puts the focus back on Rename; Cancel keeps the old name; Cancel puts the focus back on Rename; Refused rename keeps the field open; Delete asks for confirmation; Confirmed delete removes the trajectory from the list; Declined delete keeps the trajectory; Failed delete shows the message and keeps the trajectory; Signed-in user sees their trajectories; List has no file field; Empty list shows a message; Failed list request shows its message; Own language defaults to Hungarian; Created trajectory appears without a reload; Refused create shows the API's message; Signed-out visitor sees no trajectories; New trajectory form is beside the list on a wide screen; Trajectory screen fits a phone
   - Files: app/web/src/Trajectories.tsx
   - Tests: app/web/test/Trajectories-edit.test.tsx, app/web/test/Trajectories.test.tsx, app/web/test/App.test.tsx
