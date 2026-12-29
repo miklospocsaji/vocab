@@ -61,6 +61,11 @@ function routedFetch() {
   return fetch;
 }
 
+/** Waits for the signed-in page and opens the header's "Account" menu. */
+async function openAccountMenu() {
+  await userEvent.click(await screen.findByRole("button", { name: "Account" }));
+}
+
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
 });
@@ -120,7 +125,8 @@ describe("App", () => {
   it("Scenario: Signed-in user sees email from GET /me", async () => {
     routedFetch();
     renderApp(makeClient({ user: { access_token: "tok-1", expired: false } }));
-    expect(await screen.findByText("a@b.co")).toBeInTheDocument();
+    await openAccountMenu();
+    expect(screen.getByText("a@b.co")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
   });
@@ -129,7 +135,11 @@ describe("App", () => {
     routedFetch();
     const client = makeClient({ user: { access_token: "tok-1", expired: false } });
     renderApp(client);
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await openAccountMenu();
+    expect(client.signoutRedirect).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    // That signing out also removes the browser session is proven in auth.test.ts.
+    expect(client.signoutRedirect).toHaveBeenCalledTimes(1);
     expect(client.signoutRedirect).toHaveBeenCalledWith({
       extraQueryParams: { client_id: CONFIG.clientId, logout_uri: window.location.origin },
     });
@@ -142,11 +152,14 @@ describe("App", () => {
       silent: () => Promise.resolve({ access_token: "new-tok", expired: false }),
     });
     renderApp(client);
-    expect(await screen.findByText("a@b.co")).toBeInTheDocument();
+    // Only a signed-in user gets the trajectory list.
+    expect(await screen.findByRole("heading", { name: "Trajectories" })).toBeInTheDocument();
     expect(client.signinSilent).toHaveBeenCalled();
     const meCall = fetch.mock.calls.find(([u]) => (typeof u === "string" ? u : "").endsWith("/me"));
     expect(new Headers(meCall?.[1]?.headers).get("authorization")).toBe("Bearer new-tok");
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(client.signinRedirect).not.toHaveBeenCalled();
+    expect(client.removeUser).not.toHaveBeenCalled();
   });
 
   it("Scenario: Failed renewal signs the user out", async () => {
