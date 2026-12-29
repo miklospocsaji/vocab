@@ -13,7 +13,7 @@
   - Tests: app/web/test/Header.test.tsx, app/web/test/App.test.tsx, app/web/test/Version.test.tsx, app/web/test/TrajectoryRunProgress.test.tsx, app/web/test/TrajectorySentences.test.tsx
   - Notes: a layout route holds the header; the practice route stays outside it. The old home page component goes, so `Trajectories.tsx` changes only its `section` to `main` and its `h2` to `h1` here; the restyling is 1.4. `App.test.tsx` ("Expired token is renewed without user action" too) and `Version.test.tsx` press "Account" first. "Run controls fit a phone" and "Trajectory page fits a phone" look inside `main` from now on.
 
-- [ ] 1.3 Trajectory page: 44px controls, and the upload proven on that page
+- [x] 1.3 Trajectory page: 44px controls, and the upload proven on that page
   - Depends on: 1.2
   - Scenarios: Trajectory page controls are 44px high on a phone; Practice controls are 44px high on a phone; Upload is disabled until a file is chosen; Upload in progress disables the button; Upload result is shown at the trajectory; Skipped lookups are reported; Nothing new is reported; Upload control fits a phone; Upload on the page shows the same messages; First upload fills an empty page; Later upload updates the totals; Upload keeps book and sort and returns to page 1; Upload that adds only lookups refreshes the page; Upload that adds nothing leaves the table unchanged; Refused upload leaves the table unchanged
   - Files: app/web/src/TrajectoryPage.tsx, app/web/src/Upload.tsx
