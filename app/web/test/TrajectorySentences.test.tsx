@@ -183,8 +183,9 @@ describe("Trajectory sentences", () => {
     for (const el of titled) expect(el.style.overflowWrap).toBe("anywhere");
     const sentence = screen.getByText(/Sentence number 6 of propulsion/);
     expect(sentence.style.overflowWrap).toBe("anywhere");
+    // The header above `main` has its own test, "Header fits a phone".
     const controls = [
-      ...document.body.querySelectorAll<HTMLElement>("button, select, input"),
+      ...screen.getByRole("main").querySelectorAll<HTMLElement>("button, select, input"),
     ].filter((c) => !(c instanceof HTMLInputElement && c.type === "file"));
     expect(controls.length).toBeGreaterThan(3);
     for (const el of controls) {

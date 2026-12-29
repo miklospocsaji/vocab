@@ -1,0 +1,4 @@
+/* The trajectory list's own styles. */
+.trajectories { overflow-wrap: anywhere; }
+.trajectories-name { display: inline-flex; align-items: center; min-height: 44px; }
+.trajectories-empty { font: 400 26px/1.35 var(--read); }

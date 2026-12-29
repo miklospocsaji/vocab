@@ -334,7 +334,9 @@ describe("Progress and result of a translation run", () => {
         if (el.style.display === "flex") expect(el.style.flexWrap).toBe("wrap");
       }
       for (const el of screen.getAllByText(new RegExp(LONG_TITLE))) expect(el.style.overflowWrap).toBe("anywhere");
-      for (const control of [...screen.getAllByRole("button"), ...screen.getAllByRole("checkbox")]) {
+      // The header above `main` has its own test, "Header fits a phone".
+      const page = within(screen.getByRole("main"));
+      for (const control of [...page.getAllByRole("button"), ...page.getAllByRole("checkbox")]) {
         expect(control).toBeVisible();
         expect(parseFloat(control.style.minHeight)).toBeGreaterThanOrEqual(44);
       }

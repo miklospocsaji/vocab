@@ -1,6 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
@@ -26,6 +29,13 @@ const T2 = {
   foreignLanguage: "de",
   ownLanguage: "hu",
   createdAt: "2026-01-02T10:00:00.000Z",
+};
+const LONG = {
+  id: "33333333-3333-4333-8333-333333333333",
+  name: "Donaudampfschifffahrtsgesellschaftskapitaensmuetzenknopfloch",
+  foreignLanguage: "de",
+  ownLanguage: "en",
+  createdAt: "2026-01-03T10:00:00.000Z",
 };
 
 function makeClient() {
@@ -66,9 +76,11 @@ function routedFetch(opts: { list: unknown[]; patch?: () => Promise<Response>; d
 
 function renderIt() {
   render(
-    <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
-      <Gate />
-    </AuthProvider>,
+    <MemoryRouter>
+      <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
+        <Gate />
+      </AuthProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -82,10 +94,71 @@ async function rowOf(name: string) {
   return row;
 }
 
+const question = (name: string) => `Delete trajectory ${name}? Its words, translations and practice go with it.`;
+
+/** The open confirmation of a deletion in this row, if any. */
+const confirmationIn = (row: HTMLElement) => within(row).queryByRole("group", { name: "Confirm the deletion" });
+
+/** Presses "Delete" in this row and returns the confirmation that opens. */
+async function pressDelete(row: HTMLElement): Promise<HTMLElement> {
+  await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
+  return within(row).getByRole("group", { name: "Confirm the deletion" });
+}
+
+/** Gives a request that should not be sent the time to be sent. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
+/** Puts the stylesheets of the built page into the document, in the order of `main.tsx`. */
+function applyStyles() {
+  for (const file of ["design.css", "Trajectories.css"]) {
+    const style = document.createElement("style");
+    style.dataset["test"] = file;
+    style.textContent = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
+    document.head.append(style);
+  }
+}
+
+/** Whether a long word in this element wraps; `overflow-wrap` is inherited. */
+function wrapsAnywhere(el: HTMLElement): boolean {
+  for (let at: HTMLElement | null = el; at !== null; at = at.parentElement) {
+    const value = getComputedStyle(at).getPropertyValue("overflow-wrap");
+    if (value !== "" && value !== "normal") return value === "anywhere" || value === "break-word";
+  }
+  return false;
+}
+
+/** The `grid-template-columns` that the applied stylesheets give this element on a screen of this width. */
+function columnsAt(el: Element, width: number): string {
+  let columns = "";
+  const read = (rules: Iterable<CSSRule>) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule) {
+        const from = /^\(min-width:\s*(\d+)px\)$/.exec(rule.media.mediaText)?.[1];
+        if (from !== undefined && width >= Number(from)) read(rule.cssRules);
+      } else if (rule instanceof CSSStyleRule && el.matches(rule.selectorText)) {
+        columns = rule.style.getPropertyValue("grid-template-columns") || columns;
+      }
+    }
+  };
+  for (const sheet of document.styleSheets) read(sheet.cssRules);
+  return columns;
+}
+
+/** The browser's own dialogs, which the test DOM does not have. */
+const dialogs = { confirm: vi.fn(() => false), alert: vi.fn(), prompt: vi.fn(() => null) };
+
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
+  for (const [name, dialog] of Object.entries(dialogs)) {
+    dialog.mockClear();
+    vi.stubGlobal(name, dialog);
+  }
 });
 afterEach(() => {
+  for (const style of document.head.querySelectorAll("style[data-test]")) style.remove();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -98,10 +171,12 @@ describe("Trajectories rename, delete and phone fit", () => {
     const row = await rowOf("German reading");
     await userEvent.click(within(row).getByRole("button", { name: "Rename" }));
     const input = within(row).getByRole("textbox", { name: "Name" });
+    expect(input).toHaveValue("German reading");
+    expect(input).toHaveFocus();
     await userEvent.clear(input);
     await userEvent.type(input, "Krimi");
     await userEvent.click(within(row).getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Krimi")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Krimi" })).toBeInTheDocument();
     expect(screen.queryByText("German reading")).not.toBeInTheDocument();
     expect(within(await rowOf("Krimi")).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     const patch = edits(fetch, "PATCH");
@@ -145,76 +220,170 @@ describe("Trajectories rename, delete and phone fit", () => {
 
   it("Scenario: Delete asks for confirmation", async () => {
     const fetch = routedFetch({ list: [T1, T2] });
-    const confirm = vi.fn(() => {
-      expect(edits(fetch, "DELETE")).toHaveLength(0);
-      return false;
-    });
-    vi.stubGlobal("confirm", confirm);
     renderIt();
     const row = await rowOf("English → Hungarian");
-    await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
-    expect(confirm).toHaveBeenCalledWith("Delete trajectory English → Hungarian?");
+    const other = await rowOf("German reading");
+    expect(confirmationIn(row)).not.toBeInTheDocument();
+
+    const confirmation = await pressDelete(row);
+    expect(confirmation).toHaveTextContent(question("English → Hungarian"));
+    const yes = within(confirmation).getByRole("button", { name: "Yes, delete" });
+    expect(yes).toBeEnabled();
+    expect(within(confirmation).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    // Enter pressed twice on "Delete" must not delete.
+    expect(yes).not.toHaveFocus();
+
+    // Below that row's own line, which stays, and at no other row.
+    for (const above of [
+      within(row).getByRole("link", { name: "English → Hungarian" }),
+      within(row).getByRole("button", { name: "Delete" }),
+    ]) {
+      expect(above.compareDocumentPosition(confirmation)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    expect(confirmationIn(other)).not.toBeInTheDocument();
+
+    await settle();
+    for (const dialog of Object.values(dialogs)) expect(dialog).not.toHaveBeenCalled();
+    expect(edits(fetch, "DELETE")).toHaveLength(0);
   });
 
   it("Scenario: Confirmed delete removes the trajectory from the list", async () => {
-    const fetch = routedFetch({ list: [T1, T2] });
-    vi.stubGlobal("confirm", vi.fn(() => true));
+    let answer: (response: Response) => void = () => undefined;
+    const fetch = routedFetch({
+      list: [T1, T2],
+      del: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
     renderIt();
     const row = await rowOf("German reading");
-    await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
-    await waitFor(() => {
-      expect(screen.queryByText("German reading")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("English → Hungarian", { selector: "span" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "Trajectories" });
+    const confirmation = await pressDelete(row);
+    // A second press while the deletion runs sends no second request.
+    await userEvent.dblClick(within(confirmation).getByRole("button", { name: "Yes, delete" }));
+    await settle();
     const del = edits(fetch, "DELETE");
     expect(del).toHaveLength(1);
     expect((del[0]?.[0] as string)).toContain(`/trajectories/${T2.id}`);
     expect(new Headers(del[0]?.[1]?.headers).get("authorization")).toBe("Bearer tok-1");
+    expect(within(row).getByRole("link", { name: "German reading" })).toBeInTheDocument();
+    for (const button of within(row).getAllByRole("button")) expect(button).toBeDisabled();
+
+    answer(new Response(null, { status: 204 }));
+    await waitFor(() => {
+      expect(screen.queryByText(/German reading/)).not.toBeInTheDocument();
+    });
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "English → Hungarian" })).toBeInTheDocument();
+    expect(heading).toBeInTheDocument();
   });
 
   it("Scenario: Declined delete keeps the trajectory", async () => {
     const fetch = routedFetch({ list: [T1, T2] });
-    vi.stubGlobal("confirm", vi.fn(() => false));
     renderIt();
     const row = await rowOf("German reading");
-    await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    const confirmation = await pressDelete(row);
+    await userEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+    expect(confirmationIn(row)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yes, delete" })).not.toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Delete" })).toHaveFocus();
+    await settle();
     expect(edits(fetch, "DELETE")).toHaveLength(0);
-    expect(screen.getByText("German reading")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "German reading" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("Scenario: Failed delete shows the message and keeps the trajectory", async () => {
+    const messages = ["The database is starting, try again", "No trajectory with this id"];
+    let sent = 0;
+    const fetch = routedFetch({
+      list: [T1, T2],
+      del: () => json({ message: messages[sent++] }, sent === 1 ? 503 : 404),
+    });
+    renderIt();
+    const row = await rowOf("German reading");
+    await pressDelete(row);
+
+    // The confirmation stays, so the user can try again.
+    for (const [index, message] of messages.entries()) {
+      await userEvent.click(within(row).getByRole("button", { name: "Yes, delete" }));
+      await waitFor(() => {
+        expect(within(row).getByRole("alert").textContent).toBe(message);
+      });
+      expect(edits(fetch, "DELETE")).toHaveLength(index + 1);
+      expect(within(row).getByRole("link", { name: "German reading" })).toBeInTheDocument();
+      expect(confirmationIn(row)).toBeInTheDocument();
+      for (const button of within(row).getAllByRole("button")) expect(button).toBeEnabled();
+    }
+
+    // Or give up, which also takes the message away.
+    await userEvent.click(within(row).getByRole("button", { name: "Cancel" }));
+    expect(confirmationIn(row)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(within(row).getByRole("link", { name: "German reading" })).toBeInTheDocument();
+  });
+
+  // The test DOM has no layout: this checks the computed styles, with the page's real stylesheets.
   it("Scenario: Trajectory screen fits a phone", async () => {
-    routedFetch({ list: [T1, T2] });
+    expect(LONG.name).toMatch(/^\S{60}$/);
+    routedFetch({ list: [T1, T2, LONG] });
     vi.stubGlobal("innerWidth", 390);
     vi.stubGlobal("innerHeight", 844);
     renderIt();
-    await rowOf("German reading");
-    const row = await rowOf("German reading");
-    // Rename and Delete exist on every row
-    expect(within(row).getByRole("button", { name: "Rename" })).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: "Delete" })).toBeInTheDocument();
-    for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
-      for (const w of [el.style.width, el.style.minWidth]) {
-        if (w.endsWith("px")) expect(parseFloat(w)).toBeLessThanOrEqual(390);
-      }
-      expect(el.getAttribute("width") === null || Number(el.getAttribute("width")) <= 390).toBe(true);
-    }
-    // Each row's "Upload" button is disabled until a file is chosen: choose a small one in
-    // every upload field, so the loop below can still assert that every control is enabled.
-    for (const field of screen.queryAllByLabelText("Kindle vocab.db")) {
-      await userEvent.upload(field, new File([new Uint8Array([1])], "vocab.db"));
-    }
+    const renamed = await rowOf("German reading");
+    await userEvent.click(within(renamed).getByRole("button", { name: "Rename" }));
+    const deleted = await rowOf(LONG.name);
+    const confirmation = await pressDelete(deleted);
+    expect(confirmation).toHaveTextContent(question(LONG.name));
+
+    const form = screen.getByRole("heading", { name: "New trajectory" }).closest("form") as HTMLElement;
     const controls = [
-      ...document.body.querySelectorAll<HTMLElement>("select, input, button"),
+      ...within(await rowOf(T1.name)).getAllByRole("link"),
+      ...within(await rowOf(T1.name)).getAllByRole("button"),
+      within(renamed).getByRole("textbox", { name: "Name" }),
+      within(renamed).getByRole("button", { name: "Save" }),
+      within(renamed).getByRole("button", { name: "Cancel" }),
+      ...within(deleted).getAllByRole("link"),
+      ...within(deleted).getAllByRole("button"),
+      ...within(form).getAllByRole("combobox"),
+      within(form).getByRole("textbox", { name: "Name" }),
+      within(form).getByRole("button", { name: "Create" }),
     ];
-    expect(controls.length).toBeGreaterThanOrEqual(7);
-    for (const el of controls) {
-      expect(el).toBeEnabled();
-      let taps = 0;
-      el.addEventListener("pointerdown", () => {
-        taps += 1;
-      });
-      el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-      expect(taps).toBe(1);
+    // Two links and two buttons in a row, two more buttons in the confirmation, three controls in the
+    // rename form and four in the "New trajectory" form: every control there is.
+    expect(controls).toHaveLength(17);
+    expect(document.body.querySelectorAll("a, button, select, input, textarea, summary")).toHaveLength(17);
+
+    const list = screen.getByRole("list");
+    const longName = within(deleted).getByRole("link", { name: LONG.name });
+    applyStyles();
+
+    for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
+      const style = getComputedStyle(el);
+      for (const width of [style.width, style.minWidth]) {
+        if (width.endsWith("px")) expect(parseFloat(width), el.className).toBeLessThanOrEqual(390);
+      }
+      expect(style.whiteSpace, el.className).not.toMatch(/nowrap|^pre$/);
+    }
+    expect(wrapsAnywhere(longName)).toBe(true);
+    expect(wrapsAnywhere(confirmation)).toBe(true);
+
+    // The form comes after the list, in one column.
+    expect(list.compareDocumentPosition(form)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(columnsAt(form.parentElement as HTMLElement, 1280)).not.toBe("");
+    expect(columnsAt(form.parentElement as HTMLElement, 390)).toBe("");
+
+    for (const control of controls) {
+      const style = getComputedStyle(control);
+      const name = `${control.tagName} ${control.textContent}`;
+      expect(parseFloat(style.minHeight), name).toBeGreaterThanOrEqual(44);
+      // A minimum height has no effect on an inline element, which a link is by default.
+      expect(style.display, name).not.toBe("inline");
+      expect(style.pointerEvents, name).not.toBe("none");
+      expect(control, name).toBeVisible();
+      expect(control, name).toBeEnabled();
     }
   });
 });

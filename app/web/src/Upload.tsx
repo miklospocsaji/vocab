@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useAuth } from "./AuthProvider.tsx";
 import { uploadVocab } from "./api.ts";
 
-const control = { maxWidth: "100%", boxSizing: "border-box" } as const;
+const control = { minHeight: 44, maxWidth: "100%", boxSizing: "border-box" } as const;
 const wrap = { overflowWrap: "anywhere" } as const;
 
 export function uploadResultText(r: UploadResponse): string[] {
@@ -57,7 +57,7 @@ export function Upload(props: { trajectoryId: string; onUploaded?: (result: Uplo
           }}
         />
       </label>{" "}
-      <button type="button" style={{ ...control, minHeight: 44 }} disabled={file === undefined || uploading} onClick={() => void send()}>
+      <button type="button" style={control} disabled={file === undefined || uploading} onClick={() => void send()}>
         Upload
       </button>
       {uploading && <p style={wrap}>Uploading…</p>}

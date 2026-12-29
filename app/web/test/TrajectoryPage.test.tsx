@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -161,11 +161,12 @@ describe("Trajectory page upload", () => {
     expect(screen.getByRole("button", { name: "Upload" })).toBeDisabled();
     await userEvent.upload(screen.getByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
     expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
-    // the list still has its own upload
+    // The list has no upload of its own, also once its rows are there.
     await userEvent.click(screen.getByRole("link", { name: "<<<" }));
-    const item = (await screen.findAllByRole("listitem")).find((li) => li.textContent.includes(T1.name));
-    expect(item).toBeDefined();
-    expect(within(item as HTMLElement).getByLabelText("Kindle vocab.db")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Trajectories" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: T1.name })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Kindle vocab.db")).not.toBeInTheDocument();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 
   it("Scenario: Upload on the page shows the same messages", async () => {

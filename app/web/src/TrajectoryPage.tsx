@@ -374,7 +374,9 @@ export function TrajectoryPage(): ReactNode {
   return (
     <main style={{ maxWidth: "100%", boxSizing: "border-box" }}>
       <p>
-        <Link to="/">&lt;&lt;&lt;</Link>
+        <Link to="/" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+          &lt;&lt;&lt;
+        </Link>
       </p>
       {state.kind === "error" && <p role="alert">{state.message}</p>}
       {detail !== undefined && (

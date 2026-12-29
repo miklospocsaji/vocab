@@ -309,31 +309,31 @@ An upload SHALL act only on the caller's own trajectory. An upload into another 
 - **THEN** the response is 404 with the message "Trajectory not found"
 
 ### Requirement: Web app uploads a vocab.db into a trajectory
-Each listed trajectory SHALL have a file field labelled "Kindle vocab.db" and an "Upload" button, disabled until a file is chosen and while an upload runs, when "Uploading…" is shown. The result SHALL be shown at that trajectory as "Added <n> books, <n> words and <n> lookups.", followed by "Skipped <n> lookups from books in other languages." when any were skipped, or "Nothing new in this file." when nothing was added or skipped.
+A trajectory's page SHALL have a file field labelled "Kindle vocab.db" and an "Upload" button, disabled until a file is chosen and while an upload runs, when "Uploading…" is shown. The result SHALL be shown on that page as "Added <n> books, <n> words and <n> lookups.", followed by "Skipped <n> lookups from books in other languages." when any were skipped, or "Nothing new in this file." when nothing was added or skipped.
 
 #### Scenario: Upload is disabled until a file is chosen
-- **WHEN** a signed-in user's trajectory list is shown and no file is chosen for a trajectory
-- **THEN** that trajectory's "Upload" button is disabled
+- **WHEN** a signed-in user opens a trajectory's page and no file is chosen
+- **THEN** the "Upload" button is disabled
 
 #### Scenario: Upload in progress disables the button
-- **WHEN** a signed-in user chooses a file and presses "Upload", and the API has not answered yet
-- **THEN** "Uploading…" is shown at that trajectory and its "Upload" button is disabled
+- **WHEN** a signed-in user chooses a file on a trajectory's page and presses "Upload", and the API has not answered yet
+- **THEN** "Uploading…" is shown and the "Upload" button is disabled
 
 #### Scenario: Upload result is shown at the trajectory
 - **WHEN** the API answers 4 books, 492 words and 550 lookups added and 0 skipped
-- **THEN** "Added 4 books, 492 words and 550 lookups." is shown at that trajectory, with no skipped message
+- **THEN** "Added 4 books, 492 words and 550 lookups." is shown on that trajectory's page, with no skipped message
 
 #### Scenario: Skipped lookups are reported
 - **WHEN** the API answers an upload with 12 lookups skipped
-- **THEN** "Skipped 12 lookups from books in other languages." is shown at that trajectory
+- **THEN** "Skipped 12 lookups from books in other languages." is shown on that trajectory's page
 
 #### Scenario: Nothing new is reported
 - **WHEN** the API answers an upload with 0 books, 0 words, 0 lookups added and 0 skipped
-- **THEN** "Nothing new in this file." is shown at that trajectory
+- **THEN** "Nothing new in this file." is shown on that trajectory's page
 
 #### Scenario: Upload control fits a phone
-- **WHEN** a signed-in user's trajectory list with the upload controls and a result is rendered at 390 × 844 with touch input
-- **THEN** no element is wider than the screen, and every file field and button can be seen and tapped
+- **WHEN** a trajectory's page with the upload controls and a result is rendered at 390 × 844 with touch input
+- **THEN** no element is wider than the screen, and the file field and the button can be seen and tapped and are each at least 44px high
 
 ### Requirement: Web app shows upload errors
 A file over 4 × 1024 × 1024 bytes SHALL be refused in the browser with "The file is larger than 4 MB" and not sent. When the API refuses a file with a message, the web app SHALL show it as sent; with no usable answer it SHALL show "The upload failed. Please try again." After an error the user SHALL be able to choose another file and upload without reloading.
@@ -355,15 +355,15 @@ A file over 4 × 1024 × 1024 bytes SHALL be refused in the browser with "The fi
 - **THEN** a new upload request is sent and its result is shown, without a page reload
 
 ### Requirement: Web app uploads on a trajectory's page
-A trajectory's page SHALL have the list's upload: the "Kindle vocab.db" field, the "Upload" button and the same messages. The list keeps its upload. After an upload that added at least one word or lookup, the totals, book filter and table SHALL show the new data without a reload, keeping the chosen book and sort, going to page 1 and keeping the result message. An upload that added nothing, or was refused or failed, SHALL leave them as they were.
+The upload SHALL be on a trajectory's page only, not in the trajectory list. After an upload that added at least one word or lookup, the totals, book filter and table SHALL show the new data without a reload, keeping the chosen book and sort, going to page 1 and keeping the result message. An upload that added nothing, or was refused or failed, SHALL leave them as they were.
 
 #### Scenario: Trajectory page has the upload controls
-- **WHEN** a signed-in user opens the page of one of their trajectories
-- **THEN** a "Kindle vocab.db" file field and an "Upload" button are shown, the button is disabled until a file is chosen, and the trajectory list still has its own upload
+- **WHEN** a signed-in user opens the page of one of their trajectories, and then the trajectory list
+- **THEN** the trajectory's page has a "Kindle vocab.db" file field and an "Upload" button, and the list has no file field
 
 #### Scenario: Upload on the page shows the same messages
-- **WHEN** a signed-in user uploads a file on a trajectory's page and the API has not answered yet, then answers
-- **THEN** "Uploading…" is shown while it runs, and then the same result or error message as the list shows for that answer
+- **WHEN** a signed-in user uploads a file on a trajectory's page and the API has not answered yet, and then answers 0 books, 0 words, 0 lookups added and 0 skipped
+- **THEN** "Uploading…" is shown while the upload runs, and is then replaced by "Nothing new in this file."
 
 #### Scenario: First upload fills an empty page
 - **WHEN** a signed-in user uploads `app/fixtures/vocab-older.db` on the page of a new `en` → `hu` trajectory
