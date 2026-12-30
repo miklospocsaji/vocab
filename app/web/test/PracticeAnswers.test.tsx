@@ -326,6 +326,88 @@ describe("Answers on the practice page", () => {
     expect(server.sent.slice(1)).toEqual([{ wordId: "en:gossamer", hintUsed: false, result: "wrong", answerMs: 800 }]);
   });
 
+  it("Scenario: Sentence shown after I know is not a hint", async () => {
+    for (const { judgement, result } of [
+      { judgement: "I was right", result: "right" },
+      { judgement: "I was wrong", result: "wrong" },
+    ] as const) {
+      const server = serve();
+      const close = openPage();
+      await expectFreshWord("thimble", "1 of 4");
+      await pass(4_000);
+      press("I know");
+      await pass(1_000);
+      expect(buttonNames()).toContain("Show the sentence");
+      press("Show the sentence");
+      expect(document.body.textContent).toContain(sentenceOf("thimble"));
+      await pass(2_000);
+      press(judgement);
+      await expectFreshWord("gossamer", "2 of 4");
+      expect(server.sent).toEqual([{ wordId: "en:thimble", hintUsed: false, result, answerMs: 4_000 }]);
+      close();
+    }
+  });
+
+  it("Scenario: Sentence shown after a failed save is not a hint", async () => {
+    const server = serve(["error"]);
+    openPage();
+    await expectFreshWord("thimble", "1 of 4");
+    await pass(2_500);
+    press("I don't know");
+    await expectFailure();
+    await pass(1_000);
+    expect(buttonNames()).toContain("Show the sentence");
+    press("Show the sentence");
+    expect(document.body.textContent).toContain(sentenceOf("thimble"));
+    expectSameWord("thimble", "1 of 4");
+    await pass(2_000);
+    press("Next");
+    await expectFreshWord("gossamer", "2 of 4");
+    const answer = { wordId: "en:thimble", hintUsed: false, result: "dont-know", answerMs: 2_500 };
+    expect(server.sent).toEqual([answer, answer]);
+  });
+
+  it("Scenario: Sentence can be shown with the answer (only once the page is not saving)", async () => {
+    const expectNotShownWhileSaving = async (server: Server): Promise<void> => {
+      await until(() => {
+        expect(server.sent).toHaveLength(1);
+      });
+      expect(buttonNames()).toContain("Show the sentence");
+      expect(button("Show the sentence")).toBeDisabled();
+      press("Show the sentence");
+      await settle();
+      expect(document.body.textContent).not.toContain(sentenceOf("thimble"));
+      expectSameWord("thimble", "1 of 4");
+    };
+
+    // An "I don't know" stays on the page once it is stored, and then the sentence can be shown.
+    const unknown = serve(["hold"]);
+    const close = openPage();
+    await expectFreshWord("thimble", "1 of 4");
+    press("I don't know");
+    await expectNotShownWhileSaving(unknown);
+    unknown.release();
+    await until(() => {
+      expect(button("Show the sentence")).toBeEnabled();
+    });
+    press("Show the sentence");
+    expect(document.body.textContent).toContain(sentenceOf("thimble"));
+    expectSameWord("thimble", "1 of 4");
+    expect(buttonNames()).toEqual(["End Practice", "Next"]);
+    expect(unknown.sent).toHaveLength(1);
+    close();
+
+    // A judged answer goes on to the next word once it is stored.
+    const judged = serve(["hold"]);
+    openPage();
+    await expectFreshWord("thimble", "1 of 4");
+    press("I know");
+    press("I was right");
+    await expectNotShownWhileSaving(judged);
+    judged.release();
+    await expectFreshWord("gossamer", "2 of 4");
+  });
+
   it("Scenario: Page waits until the answer is stored", async () => {
     const server = serve(["hold"]);
     openPage();

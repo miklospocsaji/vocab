@@ -151,6 +151,29 @@ function nameOf(el: HTMLElement): string {
 }
 const buttonNames = (): string[] => screen.queryAllByRole("button").map(nameOf);
 
+/** The text of every mark on the page. */
+const markedTexts = (): string[] => [...document.body.querySelectorAll("mark")].map((mark) => mark.textContent);
+
+/** The page's text with every mark in square brackets, which shows where in a sentence it stands. */
+function textWithMarks(): string {
+  const copy = document.body.cloneNode(true) as HTMLElement;
+  for (const mark of copy.querySelectorAll("mark")) mark.replaceWith(`[${mark.textContent}]`);
+  return copy.textContent;
+}
+
+/** Shows the sentence of each word on a page of its own; `shown` has the part to be marked in brackets. */
+async function expectSentences(cases: readonly { word: string; shown: string }[]): Promise<void> {
+  for (const { word, shown } of cases) {
+    stubApi([practiceWord(word, shown.replaceAll(/[[\]]/g, "")), practiceWord("other")]);
+    const { unmount } = openPage();
+    await expectWord(word);
+    await press("Show the sentence");
+    expect(textWithMarks()).toContain(shown);
+    expect(markedTexts(), shown).toHaveLength(shown.includes("[") ? 1 : 0);
+    unmount();
+  }
+}
+
 /** The page has exactly these buttons, in any order. */
 const expectButtons = (names: string[]): void => {
   expect(buttonNames().sort()).toEqual([...names].sort());
@@ -266,21 +289,43 @@ describe("Practice page", () => {
   });
 
   it("Scenario: Show the sentence shows the newest sentence", async () => {
-    // Both the new and the old names count here: the sentence is shown the same way before and after the
-    // buttons are renamed. "Word is shown alone with its buttons" checks the names themselves.
-    const showSentence = /^(Show the sentence|Hint)$/;
     stubApi([practiceWord("thimble", SENTENCE), practiceWord("gossamer")]);
     openPage();
-    await press(showSentence);
+    await press("Show the sentence");
     await waitFor(() => {
       expect(pageText()).toContain(SENTENCE);
     });
     await expectWord("thimble");
-    expect(screen.queryByRole("button", { name: showSentence })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^(I know|Got it)$/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^(I don't know|Don't know)$/ })).toBeInTheDocument();
+    expect(markedTexts()).toEqual(["thimble"]);
+    expect(textWithMarks()).toContain("The [thimble] rang twice against the glass.");
+    expectButtons(["I don't know", "I know", "End Practice"]);
     expect(pageText()).not.toContain("-translated");
     expect(pageText()).not.toContain(BOOK);
+  });
+
+  it("Scenario: Only the whole word is marked, in any case", async () => {
+    await expectSentences([
+      { word: "art", shown: "She started early. [Art] was her life." },
+      { word: "Gossamer", shown: "It hung on [gossamer] threads." },
+      // Only the first place is marked, also when the word stands at the sentence's start or end.
+      { word: "art", shown: "[Art] for the sake of art." },
+      { word: "art", shown: "He was smart, but he had no [art]" },
+      // A letter with an accent is a letter, inside another word and at the word's own end.
+      { word: "cole", shown: "The école was where he met [Cole] first." },
+      { word: "caf", shown: "In the café they spoke of the [CAF] all day." },
+      { word: "résumé", shown: "He sent his [résumé] to them." },
+      // The word's characters stand for themselves, not for a pattern.
+      { word: "o.k.", shown: "Under the oak, all was [o.k.] with him." },
+      { word: "C++", shown: "She wrote [C++] all night." },
+    ]);
+  });
+
+  it("Scenario: Sentence without the word has no mark", async () => {
+    await expectSentences([
+      { word: "abhors", shown: "Nature abhorred the empty room." },
+      // The word is only a part of other words.
+      { word: "art", shown: "He started to depart for the party." },
+    ]);
   });
 
   it("Scenario: Word without a sentence has no Show the sentence", async () => {
@@ -336,6 +381,33 @@ describe("Practice page", () => {
       "2. phrase irtózik, undorodik (valamitől)",
     ]);
     expect(pageText()).not.toContain("Translate again");
+  });
+
+  it("Scenario: Sentence can be shown with the answer", async () => {
+    for (const { button, others } of [
+      { button: "I know", others: ["I was wrong", "I was right", "End Practice"] },
+      { button: "I don't know", others: ["Next", "End Practice"] },
+    ]) {
+      stubApi([practiceWord("thimble", SENTENCE), practiceWord("gossamer")]);
+      const { unmount } = openPage();
+      await press(button);
+      expect(await screen.findByText(/thimble-translated/)).toBeInTheDocument();
+      expect(pageText()).not.toContain(SENTENCE);
+      expectButtons(["Show the sentence", ...others]);
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Show the sentence" })).toBeEnabled();
+      });
+      const requestsBefore = [...requests];
+
+      await press("Show the sentence");
+      expect(textWithMarks()).toContain("The [thimble] rang twice against the glass.");
+      await expectWord("thimble");
+      expect(screen.getByText(/thimble-translated/)).toBeInTheDocument();
+      expectButtons(others);
+      for (const name of others) expect(screen.getByRole("button", { name })).toBeEnabled();
+      expect(requests).toEqual(requestsBefore);
+      unmount();
+    }
   });
 
   it("Scenario: Shown sentence stays with the meaning", async () => {
