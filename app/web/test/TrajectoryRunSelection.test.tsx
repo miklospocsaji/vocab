@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -107,7 +108,7 @@ const starts = (fetch: ReturnType<typeof routedFetch>) =>
       return { ...body, wordIds: body.wordIds?.toSorted() };
     });
 
-/** Opens the trajectory's page and waits for its table. */
+/** Opens the trajectory's Words page and waits for its table. */
 async function openPage(search = ""): Promise<void> {
   const createClient = (() =>
     ({
@@ -120,9 +121,10 @@ async function openPage(search = ""): Promise<void> {
       events: { addSilentRenewError: vi.fn(() => () => undefined) },
     }) as unknown as AuthClient) satisfies CreateAuthClient;
   render(
-    <MemoryRouter initialEntries={[`/trajectories/${T1.id}${search}`]}>
+    <MemoryRouter initialEntries={[`/trajectories/${T1.id}/words${search}`]}>
       <AuthProvider createClient={createClient}>
         <App />
+        <UntilWordsMoves />
       </AuthProvider>
     </MemoryRouter>,
   );

@@ -6,6 +6,8 @@ import { UPLOAD_MAX_BYTES } from "@vocab/contracts";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { addTrajectoryStyles, removeTrajectoryStyles } from "./styles.ts";
+import { resetViewport, setPhone } from "./viewport.ts";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -59,10 +61,10 @@ function routedFetch(upload: () => Promise<Response>) {
 const uploadCalls = (fetch: ReturnType<typeof routedFetch>) =>
   fetch.mock.calls.filter(([input, init]) => init?.method === "POST" && typeof input === "string" && input.endsWith("/uploads"));
 
-/** Opens the trajectory's page and waits for its upload; returns the page's `main`. */
+/** Opens the trajectory's Upload page and waits for its upload; returns the page's `main`. */
 async function openPage(): Promise<HTMLElement> {
   render(
-    <MemoryRouter initialEntries={[T1_PATH]}>
+    <MemoryRouter initialEntries={[`${T1_PATH}/upload`]}>
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
       </AuthProvider>
@@ -97,12 +99,27 @@ beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
 });
 afterEach(() => {
+  removeTrajectoryStyles();
+  resetViewport();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe("Upload control", () => {
+  it("Scenario: Upload page shows the three steps", async () => {
+    routedFetch(() => json(counts(0, 0, 0, 0), 200));
+    const page = await openPage();
+    const steps = within(page).getAllByRole("listitem");
+    expect(steps.map((step) => step.textContent)).toEqual([
+      "Connect the Kindle to your computer by USB.",
+      "Choose vocab.db in its system/vocabulary folder. It can be up to 4 MB.",
+      "Only new words are added, so you can upload the same file again.",
+    ]);
+    // An ordered list, so the order is also announced to a screen reader.
+    for (const step of steps) expect(step.parentElement?.tagName).toBe("OL");
+  });
+
   it("Scenario: Upload is disabled until a file is chosen", async () => {
     routedFetch(() => json(counts(0, 0, 0, 0), 200));
     const page = await openPage();
@@ -167,19 +184,23 @@ describe("Upload control", () => {
   // The test DOM has no layout: this checks the styles that decide the widths and the heights.
   it("Scenario: Upload control fits a phone", async () => {
     const fetch = routedFetch(() => json(counts(4, 492, 550, 12), 200));
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 844);
+    setPhone();
+    addTrajectoryStyles();
     const page = await openPage();
     await choose(page, fileOf());
     await press(page);
     await within(page).findByText("Added 4 books, 492 words and 550 lookups.");
     expect(uploadCalls(fetch)).toHaveLength(1);
     for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
-      for (const w of [el.style.width, el.style.minWidth]) {
+      const { width, minWidth } = getComputedStyle(el);
+      for (const w of [width, minWidth]) {
         if (w.endsWith("px")) expect(parseFloat(w)).toBeLessThanOrEqual(390);
       }
       expect(el.getAttribute("width") === null || Number(el.getAttribute("width")) <= 390).toBe(true);
     }
+    // A file field has a width of its own, which can be more than the page has.
+    const field = getComputedStyle(within(page).getByLabelText("Kindle vocab.db"));
+    expect([field.width, field.maxWidth]).toContain("100%");
     const controls = [
       ["file field", within(page).getByLabelText("Kindle vocab.db")],
       ["button", uploadButton(page)],
@@ -188,7 +209,7 @@ describe("Upload control", () => {
       expect(el, name).toBeVisible();
       expect(el, name).toBeEnabled();
       const style = getComputedStyle(el);
-      expect(style.maxWidth, name).toBe("100%");
+      expect(style.whiteSpace, name).not.toMatch(/^(nowrap|pre)$/);
       expect(style.pointerEvents, name).not.toBe("none");
       expect(style.display, name).not.toBe("inline");
       expect(style.minHeight, name).toMatch(/^\d+px$/);

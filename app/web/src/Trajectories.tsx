@@ -3,18 +3,28 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Link } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
+import { trajectoryPath } from "./trajectory.ts";
 import "./Trajectories.css";
 
 function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDeleted: (id: string) => void }) {
   const auth = useAuth();
   const t = props.item;
-  const address = `/trajectories/${t.id}`;
   const [mode, setMode] = useState<"idle" | "renaming" | "deleting">("idle");
   const [draft, setDraft] = useState(t.name);
   const [error, setError] = useState<string | undefined>(undefined);
   /** A deletion is running: the row's buttons are disabled, so that it is sent only once. */
   const [busy, setBusy] = useState(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
+  /** The rename form is closing: "Rename" gets the focus as soon as it is rendered again. */
+  const focusRename = useRef(false);
+
+  useEffect(() => {
+    // Cleared at every change of mode, so that it never moves the focus at a later one.
+    const wanted = focusRename.current;
+    focusRename.current = false;
+    if (wanted && mode === "idle") renameButton.current?.focus();
+  }, [mode]);
 
   function show(next: typeof mode) {
     setMode(next);
@@ -27,6 +37,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
     if (token === null) return;
     const result = await renameTrajectory(token, t.id, draft);
     if (result.ok) {
+      focusRename.current = true;
       setMode("idle");
       props.onChange(result.value);
     } else {
@@ -73,6 +84,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
               type="button"
               className="btn"
               onClick={() => {
+                focusRename.current = true;
                 show("idle");
               }}
             >
@@ -83,7 +95,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
       ) : (
         <div className="line">
           <div>
-            <Link className="name trajectories-name" to={address}>
+            <Link className="name trajectories-name" to={trajectoryPath(t.id)}>
               {t.name}
             </Link>
             <p className="quiet">
@@ -91,10 +103,11 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
             </p>
           </div>
           <div className="row">
-            <Link className="btn small" to={address}>
+            <Link className="btn small" to={trajectoryPath(t.id, "upload")}>
               Upload
             </Link>
             <button
+              ref={renameButton}
               type="button"
               className="link"
               disabled={busy}
