@@ -11,6 +11,13 @@
 .practice-next-card { transform: translateY(16px) scale(0.94); opacity: 0.55; }
 .practice-card { display: flex; flex-direction: column; padding: 28px 26px; overflow: auto; scrollbar-width: thin; box-shadow: 0 6px 0 color-mix(in srgb, var(--mark-ink) 11%, transparent); animation: practice-card-new 0.2s ease-out; }
 .practice-card-answer { animation: practice-card-answer 0.22s ease-out; }
+/* Every drag is the card's: the browser neither scrolls with it nor selects text. A card let go springs back. */
+.practice-card-asking { touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; transition: transform 0.2s ease-out; }
+.practice-card-dragged { cursor: grabbing; transition: none; }
+/* What the swipe says, on the side that the card is moved away from. */
+.practice-swipe { position: absolute; top: 20px; padding: 6px 16px; border-radius: var(--round); font-weight: 700; }
+.practice-swipe-know { left: 20px; background: var(--know); color: var(--on-know); }
+.practice-swipe-dont { right: 20px; background: var(--dont); color: var(--on-dont); }
 /* In the middle of the card; content longer than the card starts at its top. */
 .practice-card-content { margin: auto 0; display: grid; gap: 16px; }
 .practice-card h1 { font-size: clamp(40px, 12vw, 68px); }

@@ -8,6 +8,7 @@ import type {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MarkedSentence } from "./MarkedSentence.tsx";
 import { TranslationMeanings } from "./Translation.tsx";
+import { SWIPE_SIDEWAYS, useCardSwipe } from "./useCardSwipe.ts";
 
 // One word of a practice session: the progress with "End Practice", the card, and the card's buttons.
 
@@ -99,6 +100,10 @@ export function PracticeCard({
     else void saveAnswer("dont-know", { stay: false });
   };
 
+  const showSentence = () => {
+    setSentenceShown(true);
+  };
+
   const endPractice = async () => {
     setEnding("ending");
     const state = await end();
@@ -109,6 +114,21 @@ export function PracticeCard({
   // Only one request at a time, so an answer and the end never overtake each other.
   const busy = save.kind === "saving" || ending === "ending";
   const failed = !busy && (save.kind === "failed" || ending === "failed");
+  const sentenceOffered = word.sentence !== null && !sentenceShown;
+
+  // A swipe does what the button does, and nothing when there is no such button to press.
+  const { dragging, offset, handlers } = useCardSwipe({
+    enabled: phase === "asking" && !busy,
+    onSwipe: (direction) => {
+      if (direction === "right") sayKnow();
+      else if (direction === "left") sayDontKnow();
+      else if (sentenceOffered) showSentence();
+    },
+  });
+  // Down, the card follows only part of the way, so that it does not cover its buttons.
+  const down = Math.max(0, offset.y) / 3;
+  const moved = `translate(${String(offset.x)}px, ${String(down)}px) rotate(${String(offset.x / 24)}deg)`;
+  const cardClass = phase === "asking" ? "practice-card-asking" : "practice-card-answer";
   return (
     <>
       <div className="practice-top">
@@ -122,7 +142,21 @@ export function PracticeCard({
       </div>
       <div className="practice-deck">
         {index < total - 1 && <div className="practice-next-card" aria-hidden="true" />}
-        <article className={phase === "asking" ? "card practice-card" : "card practice-card practice-card-answer"}>
+        <article
+          className={`card practice-card ${cardClass}${dragging ? " practice-card-dragged" : ""}`}
+          style={dragging ? { transform: moved } : undefined}
+          {...handlers}
+        >
+          {/* What letting go here would say, clearer the nearer the card is to where it counts. */}
+          {offset.x !== 0 && (
+            <span
+              className={offset.x > 0 ? "practice-swipe practice-swipe-know" : "practice-swipe practice-swipe-dont"}
+              style={{ opacity: Math.min(1, Math.abs(offset.x) / SWIPE_SIDEWAYS) }}
+              aria-hidden="true"
+            >
+              {offset.x > 0 ? "I know" : "I don't know"}
+            </span>
+          )}
           <div className="practice-card-content">
             {phase !== "asking" && (
               <p className="practice-said">
@@ -142,15 +176,8 @@ export function PracticeCard({
       </div>
       {/* An arrow is decoration, in one element with its text, since a button lays out its children as a grid. */}
       <div className="practice-buttons">
-        {word.sentence !== null && !sentenceShown && (
-          <button
-            type="button"
-            className="btn practice-wide"
-            disabled={busy}
-            onClick={() => {
-              setSentenceShown(true);
-            }}
-          >
+        {sentenceOffered && (
+          <button type="button" className="btn practice-wide" disabled={busy} onClick={showSentence}>
             <span>
               <span aria-hidden="true">↓</span> Show the sentence
             </span>
