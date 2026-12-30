@@ -12,7 +12,8 @@ const FILES = ["design.css", "Header.css", "TrajectoryTabs.css", "TrajectoryLayo
  */
 export function addTrajectoryStyles(theme?: "light" | "dark"): void {
   for (const file of FILES) {
-    const css = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
+    // The test DOM does not know `dvh`; without a browser's bars that come and go, it is the same as `vh`.
+    const css = readFileSync(join(import.meta.dirname, "../src", file), "utf8").replaceAll(/(\d)dvh\b/g, "$1vh");
     const style = document.createElement("style");
     style.dataset["test"] = file;
     style.textContent =

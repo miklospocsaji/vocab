@@ -5,6 +5,7 @@ import {
   PracticeSessionState,
   PracticeSetListResponse,
   TrajectoryDetailResponse,
+  WordLookupsResponse,
   type PracticeAnswerResult,
   type PracticeSessionWord,
 } from "@vocab/contracts";
@@ -116,6 +117,18 @@ const SETS = PracticeSetListResponse.parse({
   translatedWordCount: 4,
 });
 
+/** A title without a space to break at. */
+const LONG_TITLE = "b".repeat(60);
+/** The lookups of every word: in two books. */
+const LOOKUPS = WordLookupsResponse.parse({
+  lookups: [LONG_TITLE, "Project Hail Mary"].map((bookTitle, i) => ({
+    id: `l${String(i)}`,
+    sentence: null,
+    bookTitle,
+    lookedUpAt: STARTED_AT - i * 60_000,
+  })),
+});
+
 /** The API with one session of `words`. */
 function serve(words: Word[], start: Partial<Pick<Server, "endedAt" | "answerReplies" | "endReplies">> = {}): Server {
   const server: Server = { words, endedAt: null, answerReplies: [], endReplies: [], requests: [], ...start };
@@ -165,6 +178,7 @@ function serve(words: Word[], start: Partial<Pick<Server, "endedAt" | "answerRep
       if (path.includes("/practice-")) server.requests.push(request);
       if (request === READ_TRAJECTORY) return Promise.resolve(json(DETAIL));
       if (request === READ_SETS) return Promise.resolve(json(SETS));
+      if (path.endsWith("/lookups")) return Promise.resolve(json(LOOKUPS));
       if (request === READ) {
         return Promise.resolve(
           json(
@@ -243,7 +257,7 @@ function openPage(): () => void {
   return unmount;
 }
 
-const button = (name: string | RegExp): HTMLElement => screen.getByRole("button", { name });
+const button = (name: string): HTMLElement => screen.getByRole("button", { name });
 
 /** Presses a button that is on screen; as in a browser, pressing a disabled one does nothing. */
 const press = (name: string): void => {
@@ -450,7 +464,7 @@ describe("Result on the practice page", () => {
     vi.useRealTimers();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ delay: null });
-    const tap = (name: string | RegExp): Promise<unknown> => user.pointer({ keys: "[TouchA]", target: button(name) });
+    const tap = (name: string): Promise<unknown> => user.pointer({ keys: "[TouchA]", target: button(name) });
 
     const longWord = "x".repeat(60);
     const sentence = `${longWord} `.repeat(9).slice(0, 499) + ".";
@@ -496,50 +510,71 @@ describe("Result on the practice page", () => {
         expect(display, control.textContent).not.toBe("inline");
       }
     };
-    const untilEnabled = (name: string | RegExp): Promise<void> =>
+    /** The page is as high as the screen and cuts off the rest; only the card scrolls, with these texts in it. */
+    const expectOnlyCardScrolls = (texts: string[]): void => {
+      // The test DOM leaves the shorthand `overflow` as it is, where the last value is the vertical one.
+      const overflowOf = (el: Element): string => {
+        const { overflow, overflowY } = getComputedStyle(el);
+        return overflowY === "" ? (overflow.split(" ").at(-1) ?? "") : overflowY;
+      };
+      const page = screen.getByRole("main");
+      expect(getComputedStyle(page).height).toBe("844px");
+      expect(overflowOf(page)).toMatch(/^(hidden|clip)$/);
+      const card = screen.getByRole("article");
+      const scrolling = [...document.body.querySelectorAll("*")].filter((el) => /^(auto|scroll)$/.test(overflowOf(el)));
+      expect(scrolling).toHaveLength(1);
+      expect(card.contains(scrolling[0] ?? null)).toBe(true);
+      const scrolled = (scrolling[0]?.textContent ?? "").replaceAll(/\s+/g, " ");
+      for (const text of [longWord, ...texts]) expect(scrolled).toContain(text);
+      // What has to stay on the screen is not in the card, where it could be scrolled away.
+      const fixed = [screen.getByText(/^\d of 2$/), ...screen.getAllByRole("button"), ...screen.queryAllByRole("alert")];
+      for (const el of fixed) {
+        expect(el).toBeVisible();
+        expect(card.contains(el), el.textContent).toBe(false);
+      }
+    };
+    const untilEnabled = (name: string): Promise<void> =>
       until(() => {
         expect(button(name)).toBeEnabled();
       });
-    // This scenario is about sizes and holds before and after the buttons get their new names, so both
-    // names count here. The tests of the page's other scenarios check the names themselves.
-    const know = /^(I know|Got it)$/;
-    const dontKnow = /^(I don't know|Don't know)$/;
-    const showSentence = /^(Show the sentence|Hint)$/;
+    const meanings = long.translation.meanings.flatMap((m) => [...m.translations, m.hint ?? ""]);
+    const books = `In ${LONG_TITLE} and Project Hail Mary`;
 
-    serve([long, { ...long, wordId: "en:second" }], { answerReplies: ["error"] });
-    const close = openPage();
-    await untilEnabled(showSentence);
+    serve([long, { ...long, wordId: "en:second" }], { answerReplies: ["error", "ok", "error"] });
+    openPage();
+    await untilEnabled("Show the sentence");
     expect(screen.getByRole("heading", { name: longWord })).toBeInTheDocument();
     expectFitsPhone();
-    await tap(showSentence);
-    expect(document.body.textContent).toContain(sentence);
+    expectOnlyCardScrolls([]);
+    await tap("Show the sentence");
     expectFitsPhone();
-    await tap(dontKnow);
+    expectOnlyCardScrolls([sentence]);
+
+    // The fullest page after "I don't know": the sentence, the meaning, the books and the failure.
+    await tap("I don't know");
     await expectFailure();
+    await settle();
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expectFitsPhone();
+    expectOnlyCardScrolls([sentence, ...meanings, books]);
     await tap("Next");
-    await untilEnabled(know);
+    await untilEnabled("I know");
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
-    await tap(know);
+
+    // And after "I know".
+    await tap("Show the sentence");
+    await tap("I know");
+    await tap("I was right");
+    await expectFailure();
+    await settle();
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expectFitsPhone();
-    await tap("I was right");
-    await until(() => {
-      expect(screen.getByText("2 of 2 words: 1 right, 0 wrong, 1 don't know, 1 hint")).toBeInTheDocument();
-    });
-    expect(screen.getAllByRole("link")).toHaveLength(1);
-    expectFitsPhone();
-    close();
+    expectOnlyCardScrolls([sentence, ...meanings, books]);
 
     // "End Practice" can be tapped too.
-    serve([long, { ...long, wordId: "en:second" }]);
-    openPage();
-    await untilEnabled("End Practice");
     await tap("End Practice");
     await until(() => {
-      expect(screen.getByText("0 of 2 words: 0 right, 0 wrong, 0 don't know, 0 hints")).toBeInTheDocument();
+      expect(screen.getByText("1 of 2 words: 0 right, 0 wrong, 1 don't know, 1 hint")).toBeInTheDocument();
     });
-    expectFitsPhone();
   });
 });
