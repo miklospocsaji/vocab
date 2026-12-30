@@ -117,8 +117,10 @@ export function PracticeCard({
   const sentenceOffered = word.sentence !== null && !sentenceShown;
 
   // A swipe does what the button does, and nothing when there is no such button to press.
-  const { dragging, offset, handlers } = useCardSwipe({
-    enabled: phase === "asking" && !busy,
+  const { scroller, dragging, offset, handlers } = useCardSwipe({
+    enabled: !busy,
+    // Only a word that is asked is answered to a side: with the answer, there is only its sentence to show.
+    sideways: phase === "asking",
     onSwipe: (direction) => {
       if (direction === "right") sayKnow();
       else if (direction === "left") sayDontKnow();
@@ -128,7 +130,7 @@ export function PracticeCard({
   // Down, the card follows only part of the way, so that it does not cover its buttons.
   const down = Math.max(0, offset.y) / 3;
   const moved = `translate(${String(offset.x)}px, ${String(down)}px) rotate(${String(offset.x / 24)}deg)`;
-  const cardClass = phase === "asking" ? "practice-card-asking" : "practice-card-answer";
+  const cardClass = `card practice-card${phase === "asking" ? "" : " practice-card-answer"}${dragging ? " practice-card-dragged" : ""}`;
   return (
     <>
       <div className="practice-top">
@@ -142,11 +144,7 @@ export function PracticeCard({
       </div>
       <div className="practice-deck">
         {index < total - 1 && <div className="practice-next-card" aria-hidden="true" />}
-        <article
-          className={`card practice-card ${cardClass}${dragging ? " practice-card-dragged" : ""}`}
-          style={dragging ? { transform: moved } : undefined}
-          {...handlers}
-        >
+        <article className={cardClass} style={dragging ? { transform: moved } : undefined} {...handlers}>
           {/* What letting go here would say, clearer the nearer the card is to where it counts. */}
           {offset.x !== 0 && (
             <span
@@ -157,7 +155,8 @@ export function PracticeCard({
               {offset.x > 0 ? "I know" : "I don't know"}
             </span>
           )}
-          <div className="practice-card-content">
+          {/* Another element for the answer, so that it starts at its top after a sentence that was scrolled. */}
+          <div key={phase === "asking" ? "asking" : "answer"} ref={scroller} className="practice-card-content">
             {phase !== "asking" && (
               <p className="practice-said">
                 {phase === "judging" ? "You said you know it. Were you right?" : "You said you don't know it."}

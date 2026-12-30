@@ -28,7 +28,7 @@
   - Tests: app/web/test/PracticeSwipe.test.tsx
   - Notes: pointer events, for touch and mouse alike, in a hook that knows nothing of answers; a swipe calls what the button calls. 80px and 60px themselves count, and the place where the card is let go decides. The card's text must not be selected by a mouse drag. No motion under `prefers-reduced-motion`. What a swipe does with the answer, and scrolling, come in 1.5.
 
-- [ ] 1.5 Swiping with the answer, while saving and in a card that scrolls
+- [x] 1.5 Swiping with the answer, while saving and in a card that scrolls
   - Depends on: 1.3, 1.4
   - Scenarios: Swipe down shows the sentence with the answer; Sideways swipe with the answer does nothing; Swipe while saving does nothing; Long answer scrolls inside the card; Card with a long sentence still takes sideways swipes
   - Files: app/web/src/useCardSwipe.ts, app/web/src/PracticeCard.tsx, app/web/src/PracticePage.css
