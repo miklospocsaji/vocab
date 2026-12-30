@@ -209,15 +209,21 @@ const press = (name: string): void => {
   fireEvent.click(button(name));
 };
 
-const buttonNames = (): string[] => screen.queryAllByRole("button").map((b) => b.textContent.trim()).sort();
+/** A button's text without its decoration, such as an arrow, which a screen reader leaves out. */
+function nameOf(el: HTMLElement): string {
+  const copy = el.cloneNode(true) as HTMLElement;
+  for (const decoration of copy.querySelectorAll('[aria-hidden="true"]')) decoration.remove();
+  return copy.textContent.trim();
+}
+const buttonNames = (): string[] => screen.queryAllByRole("button").map(nameOf).sort();
 
 /** Waits for a word of the session, shown as a fresh one: with its three buttons and nothing of its answer. */
 async function expectFreshWord(word: string, progress: string): Promise<void> {
   await until(() => {
-    expect(screen.getByText(word)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: word })).toBeInTheDocument();
   });
   expect(screen.getByText(progress)).toBeInTheDocument();
-  expect(buttonNames()).toEqual(["Got it", "Hint", "Don't know", "End Practice"].sort());
+  expect(buttonNames()).toEqual(["I know", "Show the sentence", "I don't know", "End Practice"].sort());
   for (const name of buttonNames()) expect(button(name)).toBeEnabled();
   expect(document.body.textContent).not.toContain("-translated");
   expect(document.body.textContent).not.toContain("A sentence with");
@@ -226,7 +232,7 @@ async function expectFreshWord(word: string, progress: string): Promise<void> {
 
 /** The word is still the one on screen, with its meaning. */
 const expectSameWord = (word: string, progress: string): void => {
-  expect(screen.getByText(word)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: word })).toBeInTheDocument();
   expect(screen.getByText(progress)).toBeInTheDocument();
   expect(screen.getByText(new RegExp(`${word}-translated`))).toBeInTheDocument();
 };
@@ -259,7 +265,7 @@ describe("Answers on the practice page", () => {
       const close = openPage();
       await expectFreshWord("thimble", "1 of 4");
       await pass(1_500);
-      press("Got it");
+      press("I know");
       press(judgement);
       await expectFreshWord("gossamer", "2 of 4");
       expect(server.sent).toEqual([{ wordId: "en:thimble", hintUsed: false, result, answerMs: 1_500 }]);
@@ -268,13 +274,13 @@ describe("Answers on the practice page", () => {
     }
   });
 
-  it("Scenario: Don't know is sent before Next", async () => {
+  it("Scenario: I don't know is sent before Next", async () => {
     const server = serve(["hold"]);
     openPage();
     await expectFreshWord("thimble", "1 of 4");
     // The browser's clock has parts of a millisecond; the API takes only whole ones.
     await pass(1_234.75);
-    press("Don't know");
+    press("I don't know");
     await until(() => {
       expect(server.sent).toEqual([{ wordId: "en:thimble", hintUsed: false, result: "dont-know", answerMs: 1_235 }]);
     });
@@ -297,16 +303,16 @@ describe("Answers on the practice page", () => {
     expect(server.sent).toHaveLength(1);
   });
 
-  it("Scenario: Time stops at Got it and includes the hint", async () => {
+  it("Scenario: Time stops at I know and includes the sentence", async () => {
     const server = serve();
     openPage();
     await expectFreshWord("thimble", "1 of 4");
     await pass(2_000);
-    press("Hint");
+    press("Show the sentence");
     // A change of the device's clock is not time that passed.
     vi.setSystemTime(Date.now() + 3_600_000);
     await pass(3_000);
-    press("Got it");
+    press("I know");
     await pass(10_000);
     press("I was right");
     await expectFreshWord("gossamer", "2 of 4");
@@ -314,7 +320,7 @@ describe("Answers on the practice page", () => {
 
     // The next word has a time and a hint of its own.
     await pass(800);
-    press("Got it");
+    press("I know");
     press("I was wrong");
     await expectFreshWord("abhors", "3 of 4");
     expect(server.sent.slice(1)).toEqual([{ wordId: "en:gossamer", hintUsed: false, result: "wrong", answerMs: 800 }]);
@@ -324,7 +330,7 @@ describe("Answers on the practice page", () => {
     const server = serve(["hold"]);
     openPage();
     await expectFreshWord("thimble", "1 of 4");
-    press("Got it");
+    press("I know");
     press("I was right");
     press("I was right");
     press("I was wrong");
@@ -352,9 +358,9 @@ describe("Answers on the practice page", () => {
       const close = openPage();
       await expectFreshWord("thimble", "1 of 4");
       await pass(1_000);
-      press("Hint");
+      press("Show the sentence");
       await pass(1_500);
-      press("Got it");
+      press("I know");
       press("I was right");
       await until(() => {
         expect(server.sent).toHaveLength(1);
@@ -378,12 +384,12 @@ describe("Answers on the practice page", () => {
     }
   });
 
-  it("Scenario: Failed Don't know is sent again with Next", async () => {
+  it("Scenario: Failed I don't know is sent again with Next", async () => {
     const server = serve(["error", "hold"]);
     openPage();
     await expectFreshWord("thimble", "1 of 4");
     await pass(2_500);
-    press("Don't know");
+    press("I don't know");
     await expectFailure();
     expectSameWord("thimble", "1 of 4");
     expect(server.sent).toHaveLength(1);
@@ -407,11 +413,12 @@ describe("Answers on the practice page", () => {
     const server = serve();
     const close = openPage();
     await expectFreshWord("thimble", "1 of 4");
-    press("Got it");
+    press("I know");
     press("I was right");
     await expectFreshWord("gossamer", "2 of 4");
-    press("Hint");
-    expect(screen.getByText(sentenceOf("gossamer"))).toBeInTheDocument();
+    press("Show the sentence");
+    // Read from the page's text: a part of the sentence may be an element of its own.
+    expect(document.body.textContent).toContain(sentenceOf("gossamer"));
     await pass(7_000);
     close();
 
@@ -425,7 +432,7 @@ describe("Answers on the practice page", () => {
     await pass(1_500);
     await expectFreshWord("gossamer", "2 of 4");
     await pass(900);
-    press("Got it");
+    press("I know");
     press("I was right");
     await expectFreshWord("abhors", "3 of 4");
     expect(server.sent.slice(1)).toEqual([{ wordId: "en:gossamer", hintUsed: false, result: "right", answerMs: 900 }]);

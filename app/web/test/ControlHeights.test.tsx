@@ -113,7 +113,13 @@ function openApp(address: string): () => void {
   return unmount;
 }
 
-const button = (name: string): HTMLElement => screen.getByRole("button", { name });
+const button = (name: string | RegExp): HTMLElement => screen.getByRole("button", { name });
+
+// This scenario is about heights and holds before and after the practice buttons get their new names, so
+// both names count here. The tests of the practice page check the names themselves.
+const KNOW = /^(I know|Got it)$/;
+const DONT_KNOW = /^(I don't know|Don't know)$/;
+const SHOW_SENTENCE = /^(Show the sentence|Hint)$/;
 
 /** What the user would call a control, for the message of a failed check. */
 const nameOf = (el: HTMLElement): string =>
@@ -199,10 +205,10 @@ describe("Control heights on a phone", () => {
   it("Scenario: Practice controls are 44px high on a phone", async () => {
     // Before the answer, and with the meaning shown for a word the user says they know.
     const close = openApp(PRACTICE_PAGE);
-    expect(await screen.findByRole("button", { name: "Got it" })).toBeInTheDocument();
-    for (const name of ["Hint", "Don't know", "End Practice"]) expect(button(name)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: KNOW })).toBeInTheDocument();
+    for (const name of [SHOW_SENTENCE, DONT_KNOW, "End Practice"]) expect(button(name)).toBeInTheDocument();
     expect(lowControls()).toEqual([]);
-    await userEvent.click(button("Got it"));
+    await userEvent.click(button(KNOW));
     expect(screen.getByText(/thimble-translated/)).toBeInTheDocument();
     for (const name of ["I was right", "I was wrong", "End Practice"]) expect(button(name)).toBeInTheDocument();
     expect(lowControls()).toEqual([]);
@@ -210,7 +216,7 @@ describe("Control heights on a phone", () => {
 
     // With the meaning shown for a word they do not know, and then the result.
     openApp(PRACTICE_PAGE);
-    await userEvent.click(await screen.findByRole("button", { name: "Don't know" }));
+    await userEvent.click(await screen.findByRole("button", { name: DONT_KNOW }));
     expect(screen.getByText(/thimble-translated/)).toBeInTheDocument();
     await waitFor(() => {
       expect(button("Next")).toBeEnabled();

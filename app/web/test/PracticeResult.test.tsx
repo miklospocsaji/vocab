@@ -16,6 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { addTrajectoryStyles, removeTrajectoryStyles } from "./styles.ts";
+import { resetViewport, setPhone } from "./viewport.ts";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -241,7 +243,7 @@ function openPage(): () => void {
   return unmount;
 }
 
-const button = (name: string): HTMLElement => screen.getByRole("button", { name });
+const button = (name: string | RegExp): HTMLElement => screen.getByRole("button", { name });
 
 /** Presses a button that is on screen; as in a browser, pressing a disabled one does nothing. */
 const press = (name: string): void => {
@@ -251,9 +253,9 @@ const press = (name: string): void => {
 /** Waits for an unanswered word of the session. */
 const expectWord = (word: string, progress: string): Promise<void> =>
   until(() => {
-    expect(screen.getByText(word)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: word })).toBeInTheDocument();
     expect(screen.getByText(progress)).toBeInTheDocument();
-    expect(button("Got it")).toBeInTheDocument();
+    expect(button("I know")).toBeInTheDocument();
   });
 
 const expectFailure = (): Promise<void> =>
@@ -279,6 +281,8 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
+  removeTrajectoryStyles();
+  resetViewport();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -290,11 +294,11 @@ describe("Result on the practice page", () => {
   it("Scenario: Last word shows the result", async () => {
     const answerFirstTwo = async (): Promise<void> => {
       await expectWord("thimble", "1 of 4");
-      press("Got it");
+      press("I know");
       press("I was right");
       await expectWord("gossamer", "2 of 4");
-      press("Hint");
-      press("Got it");
+      press("Show the sentence");
+      press("I know");
       press("I was right");
       await expectWord("abhors", "3 of 4");
     };
@@ -304,13 +308,13 @@ describe("Result on the practice page", () => {
     const judgedLast = serve(FOUR_WORDS);
     const close = openPage();
     await answerFirstTwo();
-    press("Don't know");
+    press("I don't know");
     await until(() => {
       expect(button("Next")).toBeEnabled();
     });
     press("Next");
     await expectWord("brisk", "4 of 4");
-    press("Got it");
+    press("I know");
     press("I was wrong");
     await expectResult(result);
     expect(judgedLast.requests).toEqual([READ, ANSWER, ANSWER, ANSWER, ANSWER]);
@@ -320,10 +324,10 @@ describe("Result on the practice page", () => {
     const unknownLast = serve(FOUR_WORDS);
     openPage();
     await answerFirstTwo();
-    press("Got it");
+    press("I know");
     press("I was wrong");
     await expectWord("brisk", "4 of 4");
-    press("Don't know");
+    press("I don't know");
     await until(() => {
       expect(unknownLast.endedAt).toBe(ENDED_AT);
       expect(button("Next")).toBeEnabled();
@@ -343,7 +347,7 @@ describe("Result on the practice page", () => {
       const server = serve(FOUR_WORDS, { endReplies: [reply] });
       const close = openPage();
       await expectWord("thimble", "1 of 4");
-      press("Got it");
+      press("I know");
       press("I was right");
       await expectWord("gossamer", "2 of 4");
       expect(server.endedAt).toBeNull();
@@ -375,8 +379,8 @@ describe("Result on the practice page", () => {
     const notJudged = serve(FOUR_WORDS);
     const close = openPage();
     await expectWord("thimble", "1 of 4");
-    press("Hint");
-    press("Got it");
+    press("Show the sentence");
+    press("I know");
     press("End Practice");
     await expectResult(result);
     expect(notJudged.requests).toEqual([READ, END]);
@@ -386,8 +390,8 @@ describe("Result on the practice page", () => {
     const notStored = serve(FOUR_WORDS, { answerReplies: ["error"] });
     openPage();
     await expectWord("thimble", "1 of 4");
-    press("Hint");
-    press("Got it");
+    press("Show the sentence");
+    press("I know");
     press("I was right");
     await expectFailure();
     press("End Practice");
@@ -440,13 +444,13 @@ describe("Result on the practice page", () => {
   });
 
   it("Scenario: Practice page fits a phone", async () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 844);
+    setPhone();
+    addTrajectoryStyles();
     // user-event waits for timers of its own, so here the clock runs.
     vi.useRealTimers();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ delay: null });
-    const tap = (name: string): Promise<unknown> => user.pointer({ keys: "[TouchA]", target: button(name) });
+    const tap = (name: string | RegExp): Promise<unknown> => user.pointer({ keys: "[TouchA]", target: button(name) });
 
     const longWord = "x".repeat(60);
     const sentence = `${longWord} `.repeat(9).slice(0, 499) + ".";
@@ -467,48 +471,57 @@ describe("Result on the practice page", () => {
     };
 
     // The test DOM has no layout, so this checks the styles that decide the widths and the tap targets.
+    const wrapsAnywhere = (el: Element | null): boolean =>
+      el !== null && (getComputedStyle(el).overflowWrap === "anywhere" || wrapsAnywhere(el.parentElement));
     const expectFitsPhone = (): void => {
       for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
-        for (const width of [el.style.width, el.style.minWidth]) {
+        const style = getComputedStyle(el);
+        for (const width of [style.width, style.minWidth]) {
           if (width.endsWith("px")) expect(parseFloat(width)).toBeLessThanOrEqual(390);
         }
         expect(Number(el.getAttribute("width") ?? "0")).toBeLessThanOrEqual(390);
-        expect(el.style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
-        if (el.style.display === "flex" && el.children.length > 1) expect(el.style.flexWrap).toBe("wrap");
+        // Buttons side by side in a flex row wrap, so they never push each other off the screen.
+        const isRow = style.display === "flex" && !style.flexDirection.startsWith("column");
+        if (isRow && el.querySelectorAll(":scope > button").length > 1) expect(style.flexWrap).toBe("wrap");
         // Text without a space to break at wraps anywhere; the style is inherited.
         const ownText = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
-        if (/\S{30}/.test(ownText)) {
-          expect(el.closest('[style*="overflow-wrap: anywhere"]'), `"${ownText.slice(0, 40)}…" wraps`).not.toBeNull();
-        }
+        if (ownText.length >= 30) expect(style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
+        if (/\S{30}/.test(ownText)) expect(wrapsAnywhere(el), `"${ownText.slice(0, 40)}…" wraps`).toBe(true);
       }
       for (const control of [...screen.queryAllByRole("button"), ...screen.queryAllByRole("link")]) {
         expect(control).toBeVisible();
-        expect(parseFloat(control.style.minHeight)).toBeGreaterThanOrEqual(44);
+        const { display, minHeight } = getComputedStyle(control);
+        expect(parseFloat(minHeight), control.textContent).toBeGreaterThanOrEqual(44);
         // A minimum height has no effect on an inline element, which a link is by default.
-        expect(getComputedStyle(control).display).not.toBe("inline");
+        expect(display, control.textContent).not.toBe("inline");
       }
     };
-    const untilEnabled = (name: string): Promise<void> =>
+    const untilEnabled = (name: string | RegExp): Promise<void> =>
       until(() => {
         expect(button(name)).toBeEnabled();
       });
+    // This scenario is about sizes and holds before and after the buttons get their new names, so both
+    // names count here. The tests of the page's other scenarios check the names themselves.
+    const know = /^(I know|Got it)$/;
+    const dontKnow = /^(I don't know|Don't know)$/;
+    const showSentence = /^(Show the sentence|Hint)$/;
 
     serve([long, { ...long, wordId: "en:second" }], { answerReplies: ["error"] });
     const close = openPage();
-    await untilEnabled("Hint");
-    expect(screen.getByText(longWord)).toBeInTheDocument();
+    await untilEnabled(showSentence);
+    expect(screen.getByRole("heading", { name: longWord })).toBeInTheDocument();
     expectFitsPhone();
-    await tap("Hint");
-    expect(screen.getByText(sentence)).toBeInTheDocument();
+    await tap(showSentence);
+    expect(document.body.textContent).toContain(sentence);
     expectFitsPhone();
-    await tap("Don't know");
+    await tap(dontKnow);
     await expectFailure();
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expectFitsPhone();
     await tap("Next");
-    await untilEnabled("Got it");
+    await untilEnabled(know);
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
-    await tap("Got it");
+    await tap(know);
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expectFitsPhone();
     await tap("I was right");
