@@ -8,6 +8,7 @@ import type {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MarkedSentence } from "./MarkedSentence.tsx";
 import { TranslationMeanings } from "./Translation.tsx";
+import { useArrowKeys } from "./useArrowKeys.ts";
 import { SWIPE_SIDEWAYS, useCardSwipe } from "./useCardSwipe.ts";
 
 // One word of a practice session: the progress with "End Practice", the card, and the card's buttons.
@@ -95,6 +96,14 @@ export function PracticeCard({
     void saveAnswer("dont-know", { stay: true });
   };
 
+  const sayWrong = () => {
+    void saveAnswer("wrong", { stay: false });
+  };
+
+  const sayRight = () => {
+    void saveAnswer("right", { stay: false });
+  };
+
   const goOn = () => {
     if (save.kind === "stored") onDone(save.response);
     else void saveAnswer("dont-know", { stay: false });
@@ -127,6 +136,13 @@ export function PracticeCard({
       else if (sentenceOffered) showSentence();
     },
   });
+  // So does an arrow key: ← and → press the button on their side, and → also "Next".
+  const sides = {
+    asking: { left: sayDontKnow, right: sayKnow },
+    judging: { left: sayWrong, right: sayRight },
+    "dont-know": { right: goOn },
+  }[phase];
+  useArrowKeys(busy ? {} : { ...sides, down: sentenceOffered ? showSentence : undefined });
   // Down, the card follows only part of the way, so that it does not cover its buttons.
   const down = Math.max(0, offset.y) / 3;
   const moved = `translate(${String(offset.x)}px, ${String(down)}px) rotate(${String(offset.x / 24)}deg)`;
@@ -198,20 +214,10 @@ export function PracticeCard({
         )}
         {phase === "judging" && (
           <>
-            <button
-              type="button"
-              className="btn dont"
-              disabled={busy}
-              onClick={() => void saveAnswer("wrong", { stay: false })}
-            >
+            <button type="button" className="btn dont" disabled={busy} onClick={sayWrong}>
               I was wrong
             </button>
-            <button
-              type="button"
-              className="btn know"
-              disabled={busy}
-              onClick={() => void saveAnswer("right", { stay: false })}
-            >
+            <button type="button" className="btn know" disabled={busy} onClick={sayRight}>
               I was right
             </button>
           </>

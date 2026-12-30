@@ -35,7 +35,7 @@
   - Tests: app/web/test/PracticeSwipe.test.tsx
   - Notes: a drag down that starts in a card scrolled away from its top scrolls it back and never shows the sentence, not even when it reaches the top on the way; only one that starts at the top does. A browser that takes over a touch to scroll cancels its pointer, so `touch-action` and the scrolling have to be decided together. Sideways swipes work wherever the card is scrolled to.
 
-- [ ] 1.6 Arrow keys
+- [x] 1.6 Arrow keys
   - Depends on: 1.2
   - Scenarios: Arrow keys judge the answer; Arrow keys say I don't know and go on; Down key shows the sentence; Down key without a sentence does nothing; Held key counts once; Keys do nothing while an answer is saved; Arrow key sends a failed answer again; Arrow key with Alt answers nothing
   - Files: app/web/src/useArrowKeys.ts, app/web/src/PracticeCard.tsx
