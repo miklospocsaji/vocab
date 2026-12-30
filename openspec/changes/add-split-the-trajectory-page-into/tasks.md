@@ -43,7 +43,7 @@
   - Tests: app/web/test/TrajectoryRunProgress.test.tsx
   - Notes: adds `runStartRef`: `start` puts its promise there, and opening Words awaits it before reading the latest run. The first scenario is also tested with a start that the API answers only after the user has left Words and come back; that is the case that fails without this task.
 
-- [ ] 1.7 Practice page: the list of sets in the design
+- [x] 1.7 Practice page: the list of sets in the design
   - Depends on: 1.4
   - Scenarios: Created set appears first in the list; Practise opens a session on its own page; Unfinished session shows Continue; Continue is the main button of an unfinished set; Back to the trajectory opens Practice; Delete asks for confirmation in the page; Confirmed delete removes the set; Cancelled delete keeps the set
   - Files: app/web/src/PracticeSetsPage.tsx, app/web/src/App.tsx, app/web/src/PracticeSection.tsx (removed), app/web/src/TrajectoryPage.tsx (removed)

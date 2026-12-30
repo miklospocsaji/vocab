@@ -5,6 +5,8 @@
 .trajectory-slim { gap: 4px; }
 .trajectory-slim h1 { font-size: clamp(28px, 5vw, 40px); }
 .trajectory-lead { font: 400 26px/1.35 var(--read); }
+/* A confirmation holds a name, which can be one long word. Not on the whole page: the word table would break its words. */
+.trajectory .ask, .trajectory .msg { overflow-wrap: anywhere; }
 
 @media (min-width: 760px) {
   .trajectory { padding-bottom: 56px; }

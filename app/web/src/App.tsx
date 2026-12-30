@@ -3,10 +3,10 @@ import { useAuth } from "./AuthProvider.tsx";
 import { Frame } from "./Frame.tsx";
 import { useHealth } from "./Health.tsx";
 import { PracticePage } from "./PracticePage.tsx";
+import { PracticeSetsPage } from "./PracticeSetsPage.tsx";
 import { SignInPage } from "./SignInPage.tsx";
 import { Trajectories } from "./Trajectories.tsx";
 import { TrajectoryLayout } from "./TrajectoryLayout.tsx";
-import { TrajectoryPage } from "./TrajectoryPage.tsx";
 import { UploadPage } from "./UploadPage.tsx";
 import { WordsPage } from "./WordsPage.tsx";
 
@@ -20,7 +20,7 @@ export function App() {
       <Route element={<Frame health={health} />}>
         <Route path="/" element={<Trajectories />} />
         <Route path="/trajectories/:id" element={<TrajectoryLayout />}>
-          <Route index element={<TrajectoryPage />} />
+          <Route index element={<PracticeSetsPage />} />
           <Route path="words" element={<WordsPage />} />
           <Route path="upload" element={<UploadPage />} />
         </Route>
