@@ -42,7 +42,7 @@
   - Tests: app/web/test/PracticeKeys.test.tsx
   - Notes: a key calls what the button calls, wherever the focus is. Repeated `keydown` events are ignored, also when a held key meets the next step or the next word. Keys also do nothing while the session is being ended. With Alt, Ctrl, Shift or Command the event is left alone, without `preventDefault`.
 
-- [ ] 1.7 Result with its heading, bar and large counts
+- [x] 1.7 Result with its heading, bar and large counts
   - Depends on: 1.1, 1.3
   - Scenarios: Result has the sentence, the bar and the counts; Finished set says so; Result without answers has an empty bar; Single hint is named in the singular; Practice result fits a phone
   - Files: app/web/src/PracticeResult.tsx, app/web/src/PracticePage.tsx, app/web/src/PracticePage.css

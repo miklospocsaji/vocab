@@ -2,17 +2,17 @@ import {
   PRACTICE_MESSAGES,
   type AnswerPracticeWordRequest,
   type AnswerPracticeWordResponse,
-  type PracticeResult,
   type PracticeSession,
   type PracticeSessionState,
   type PracticeSessionWord,
   type WordLookup,
 } from "@vocab/contracts";
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { answerPracticeWord, endPracticeSession, getPracticeSession, listWordLookups } from "./api.ts";
 import { PracticeCard } from "./PracticeCard.tsx";
+import { SessionResult } from "./PracticeResult.tsx";
 import "./PracticePage.css";
 
 // The practice page: one word of a session at a time, with nothing else on screen, and at the end its result.
@@ -37,27 +37,6 @@ function withAnswer(session: PracticeSession, { answer, session: state }: Answer
 function bookNames(lookups: readonly WordLookup[]): string[] {
   const names = lookups.map((l) => l.bookTitle?.split(": ")[0] ?? "");
   return [...new Set(names)].filter((name) => name !== "");
-}
-
-/** The result of an ended session, from the API's counts, and the way back to the trajectory. */
-function SessionResult({ result, trajectoryId }: { result: PracticeResult; trajectoryId: string }): ReactNode {
-  const { words, answered, right, wrong, dontKnow, hints } = result;
-  const counts = [
-    `${String(right)} right`,
-    `${String(wrong)} wrong`,
-    `${String(dontKnow)} don't know`,
-    `${String(hints)} ${hints === 1 ? "hint" : "hints"}`,
-  ];
-  return (
-    <>
-      <p>{`${String(answered)} of ${String(words)} words: ${counts.join(", ")}`}</p>
-      <div className="row">
-        <Link className="btn main" to={`/trajectories/${encodeURIComponent(trajectoryId)}`}>
-          Back to the trajectory
-        </Link>
-      </div>
-    </>
-  );
 }
 
 export function PracticePage(): ReactNode {

@@ -31,5 +31,16 @@
 .practice-buttons .practice-wide, .practice-buttons .msg.bad { grid-column: 1 / -1; }
 .practice-buttons .msg.bad { justify-self: center; }
 
-@keyframes practice-card-new { from { transform: translateY(16px) scale(0.94); } }
+/* The result of an ended session: its sentence, the bar and the large counts, which wrap if they are too wide. */
+.practice-result { font: 400 24px/1.35 var(--read); }
+.practice-bar { height: 26px; }
+.practice-bar .practice-bar-right { background: var(--know); }
+.practice-bar .practice-bar-wrong { background: var(--dont); }
+.practice-bar .practice-bar-dont-know { background: repeating-linear-gradient(45deg, var(--dont) 0 6px, transparent 6px 11px); }
+.practice-counts { display: flex; flex-wrap: wrap; gap: 14px clamp(20px, 6vw, 30px); }
+.practice-counts div { display: flex; flex-direction: column-reverse; }
+.practice-counts dt { font-size: 15px; }
+.practice-counts dd { font: 500 46px/1 var(--read); }
+
+@keyframes practice-card-new{ from { transform: translateY(16px) scale(0.94); } }
 @keyframes practice-card-answer { from { transform: translateY(22px); opacity: 0; } }
