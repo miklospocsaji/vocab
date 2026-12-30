@@ -6,6 +6,7 @@ import type {
   PracticeSessionWord,
 } from "@vocab/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MarkedSentence } from "./MarkedSentence.tsx";
 import { TranslationMeanings } from "./Translation.tsx";
 
 // One word of a practice session: the progress with "End Practice", the card, and the card's buttons.
@@ -44,40 +45,48 @@ export function PracticeCard({
   onEnded: (state: PracticeSessionState) => void;
 }): ReactNode {
   const [phase, setPhase] = useState<Phase>("asking");
-  const [hinted, setHinted] = useState(false);
+  const [sentenceShown, setSentenceShown] = useState(false);
   const [save, setSave] = useState<Save>({ kind: "idle" });
   // Apart from `save`, so an "I don't know" that is stored stays so when ending fails.
   const [ending, setEnding] = useState<End>("idle");
   // Unlike `Date.now()`, `performance.now()` does not jump when the device's clock changes.
   const shownAt = useRef(0);
   const answerMs = useRef(0);
+  // Apart from `sentenceShown`: a sentence shown with the answer is no hint.
+  const hintUsed = useRef(false);
   useEffect(() => {
     shownAt.current = performance.now();
   }, []);
 
-  /** Stops the word's time, which every later try to save the answer sends. */
-  const stopTime = () => {
+  /** Fixes the word's time and whether its hint was used, which every later try to save the answer sends. */
+  const stopAsking = () => {
     answerMs.current = Math.round(performance.now() - shownAt.current);
+    hintUsed.current = sentenceShown;
   };
 
   /** Sends the answer. Once it is stored, the page moves on, or with `stay` waits for "Next". */
   const saveAnswer = async (result: PracticeAnswerResult, { stay }: { stay: boolean }) => {
     setSave({ kind: "saving" });
     setEnding("idle");
-    const response = await send({ wordId: word.wordId, hintUsed: hinted, result, answerMs: answerMs.current });
+    const response = await send({
+      wordId: word.wordId,
+      hintUsed: hintUsed.current,
+      result,
+      answerMs: answerMs.current,
+    });
     if (response === undefined) setSave({ kind: "failed" });
     else if (stay) setSave({ kind: "stored", response });
     else onDone(response);
   };
 
   const sayKnow = () => {
-    stopTime();
+    stopAsking();
     setEnding("idle");
     setPhase("judging");
   };
 
   const sayDontKnow = () => {
-    stopTime();
+    stopAsking();
     setPhase("dont-know");
     void saveAnswer("dont-know", { stay: true });
   };
@@ -119,28 +128,32 @@ export function PracticeCard({
             )}
             <h1>{word.word}</h1>
             {phase !== "asking" && <TranslationMeanings word={word.word} translation={word.translation} />}
-            {hinted && <p className="practice-sentence">{word.sentence}</p>}
+            {sentenceShown && word.sentence !== null && (
+              <p className="practice-sentence">
+                <MarkedSentence sentence={word.sentence} word={word.word} />
+              </p>
+            )}
           </div>
         </article>
       </div>
       {/* An arrow is decoration, in one element with its text, since a button lays out its children as a grid. */}
       <div className="practice-buttons">
+        {word.sentence !== null && !sentenceShown && (
+          <button
+            type="button"
+            className="btn practice-wide"
+            disabled={busy}
+            onClick={() => {
+              setSentenceShown(true);
+            }}
+          >
+            <span>
+              <span aria-hidden="true">↓</span> Show the sentence
+            </span>
+          </button>
+        )}
         {phase === "asking" && (
           <>
-            {word.sentence !== null && !hinted && (
-              <button
-                type="button"
-                className="btn practice-wide"
-                disabled={busy}
-                onClick={() => {
-                  setHinted(true);
-                }}
-              >
-                <span>
-                  <span aria-hidden="true">↓</span> Show the sentence
-                </span>
-              </button>
-            )}
             <button type="button" className="btn dont" disabled={busy} onClick={sayDontKnow}>
               <span>
                 <span aria-hidden="true">←</span> I don&apos;t know

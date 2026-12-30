@@ -7,7 +7,7 @@
   - Notes for the source: `PracticePage.tsx` keeps loading the session and sending; the word with its card and buttons moves to `PracticeCard.tsx`. Look: progress with its bar, the next card's edge, `.btn.know` and `.btn.dont`, no inline styles, all after the design system and the prototype. `main` gets a class, and as this is the last page without one, the `main:not([class])` block at the end of `design.css` goes. The arrows on the buttons are `aria-hidden`. `SessionResult` keeps its content until 1.7. What is stored does not change here.
   - Notes for the tests: most are the existing ones with the new button names and scenario titles. The other tests that press the old buttons must change now too: "Hint shows the newest sentence" gets its new title and button name (its mark comes in 1.2), "Practice page fits a phone" its button names and heights read from the stylesheets instead of inline styles (its final form comes in 1.3), and "Practice controls are 44px high on a phone" (`navigation`) its button names. Vitest leaves imported CSS empty: `test/styles.ts` shows how a test puts stylesheets into the document.
 
-- [ ] 1.2 Marked word, and the sentence shown with the answer
+- [x] 1.2 Marked word, and the sentence shown with the answer
   - Depends on: 1.1
   - Scenarios: Show the sentence shows the newest sentence; Only the whole word is marked, in any case; Sentence without the word has no mark; Sentence can be shown with the answer; Sentence shown after I know is not a hint; Sentence shown after a failed save is not a hint
   - Files: app/web/src/MarkedSentence.tsx, app/web/src/PracticeCard.tsx, app/web/src/PracticePage.css
