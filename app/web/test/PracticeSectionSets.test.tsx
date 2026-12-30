@@ -82,6 +82,8 @@ type Session = { setId: string; words: PracticeSessionWord[]; endedAt: number | 
 type Server = {
   /** Newest first. */
   sets: PracticeSet[];
+  /** How many words there are to choose from. */
+  translatedWordCount: number;
   /** The one session there is, with the id `SESSION_ID`. */
   session: Session | null;
   /** Requests, as "<method> <path>", that get an error instead of being done. */
@@ -118,6 +120,7 @@ const sessionBody = ({ setId, words, endedAt }: Session): PracticeSession =>
 function serve(sets: PracticeSet[], session: Session | null = null): Server {
   const server: Server = {
     sets,
+    translatedWordCount: WORDS.length,
     session,
     failing: new Set(),
     holdLists: false,
@@ -127,7 +130,8 @@ function serve(sets: PracticeSet[], session: Session | null = null): Server {
   };
 
   const list = (): Promise<Response> => {
-    const response = json(PracticeSetListResponse.parse({ sets: server.sets, translatedWordCount: WORDS.length }));
+    const { sets: listed, translatedWordCount } = server;
+    const response = json(PracticeSetListResponse.parse({ sets: listed, translatedWordCount }));
     if (!server.holdLists) return Promise.resolve(response);
     return new Promise((resolve) => {
       server.held.push(() => {
@@ -198,8 +202,9 @@ function serve(sets: PracticeSet[], session: Session | null = null): Server {
       return json({ words, total: words.length, translatedCount: words.length, page: 1 });
     }
     if (path === TRAJECTORY_PAGE) {
-      const books = [{ id: "b1", title: "Project Hail Mary", wordCount: WORDS.length }];
-      return json({ trajectory: T1, bookCount: 1, wordCount: WORDS.length, lookupCount: WORDS.length, books });
+      const wordCount = server.translatedWordCount;
+      const books = [{ id: "b1", title: "Project Hail Mary", wordCount }];
+      return json({ trajectory: T1, bookCount: 1, wordCount, lookupCount: wordCount, books });
     }
     return json({ trajectories: [T1] });
   };
@@ -256,14 +261,15 @@ function openAt(path: string): () => void {
 /** Opens the trajectory's Practice page and waits for it to know what there is to choose from. */
 async function openTrajectory(): Promise<() => void> {
   const close = openAt(TRAJECTORY_PAGE);
-  await screen.findByText("4 translated words");
+  await screen.findByText(/\d translated words/);
   return close;
 }
 
 const user = userEvent.setup({ delay: null });
 
 const button = (name: string): HTMLElement => screen.getByRole("button", { name });
-const numberField = (): HTMLElement => screen.getByRole("spinbutton", { name: /^Number of words/ });
+const numberField = (): HTMLInputElement =>
+  screen.getByLabelText<HTMLInputElement>(/^Number of words/, { selector: "input" });
 const nameField = (): HTMLElement => screen.getByRole("textbox", { name: /^Name/ });
 
 /** The buttons and links in an element. */
@@ -603,6 +609,8 @@ describe("The list of sets on the Practice page", () => {
     const tap = (target: HTMLElement): Promise<unknown> => user.pointer({ keys: "[TouchA]", target });
     const longName = "x".repeat(60);
     const server = serve([{ ...EVENING, name: longName }, { ...MORNING, unfinishedSessionId: SESSION_ID }]);
+    // Enough for every button of the sheet to be enabled.
+    server.translatedWordCount = 30;
     await openTrajectory();
     await untilSets([longName, "Morning"]);
     const section = screen.getByRole("main");
@@ -663,9 +671,14 @@ describe("The list of sets on the Practice page", () => {
     await tap(numberField());
     expect(numberField()).toHaveFocus();
     await user.keyboard("4");
+    expect(numberField().value).toBe("4");
+    for (const shortcut of ["30", "20", "10"]) {
+      await tap(button(shortcut));
+      expect(numberField().value).toBe(shortcut);
+    }
     await tap(button("Create set"));
     await untilSets(["Tapped", "Morning"]);
-    expect(server.creates).toEqual([{ wordCount: 4, name: "Tapped" }]);
+    expect(server.creates).toEqual([{ wordCount: 10, name: "Tapped" }]);
     await tap(controlOf("Tapped", "Practise"));
     expect(await screen.findByText("1 of 4")).toBeInTheDocument();
     expect(address()).toBe(PRACTICE_PAGE);

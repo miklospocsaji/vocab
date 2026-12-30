@@ -6,14 +6,14 @@ import {
   type PracticeSet,
   type TranslationRun,
 } from "@vocab/contracts";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import type { ReactNode } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
-import { ProbeLinks, UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -55,6 +55,8 @@ type Server = {
   sets: PracticeSet[];
   /** Whether reading the practice sets fails. */
   listFails: boolean;
+  /** Answers to reading the practice sets wait for this. */
+  listHeld?: Promise<void>;
 };
 
 /** A server whose first `translated` of `total` words have a translation. */
@@ -130,7 +132,8 @@ function serve(server: Server): { creates: unknown[] } {
     if (path === `/trajectories/${T1.id}/practice-sets`) {
       if (method === "POST") return create(JSON.parse(init?.body as string));
       if (server.listFails) return json({ message: LIST_FAILURE }, 500);
-      return json({ sets: server.sets, translatedWordCount: server.translated.size }, 200);
+      const list = { sets: server.sets, translatedWordCount: server.translated.size };
+      return (server.listHeld ?? Promise.resolve()).then(() => json(list, 200));
     }
     if (path.endsWith("/translation-run")) {
       if (method !== "POST") return json({ run: server.run }, 200);
@@ -167,7 +170,12 @@ function serve(server: Server): { creates: unknown[] } {
   return { creates };
 }
 
-/** Opens the trajectory's page and waits for its name; returns what closes the page. */
+/** Shows the address the app is at, next to the app. */
+function Address(): ReactNode {
+  return <div data-testid="address">{useLocation().pathname}</div>;
+}
+
+/** Opens the trajectory's Practice page and waits for its name; returns what closes the page. */
 async function openPage(): Promise<() => void> {
   const createClient = (() =>
     ({
@@ -183,9 +191,8 @@ async function openPage(): Promise<() => void> {
     <MemoryRouter initialEntries={[`/trajectories/${T1.id}`]}>
       <AuthProvider createClient={createClient}>
         <App />
-        <UntilWordsMoves />
-        <ProbeLinks id={T1.id} />
       </AuthProvider>
+      <Address />
     </MemoryRouter>,
   );
   await screen.findByRole("heading", { name: T1.name });
@@ -195,21 +202,28 @@ async function openPage(): Promise<() => void> {
 const user = userEvent.setup({ delay: null });
 
 const NOTHING_TO_CHOOSE = "Translate some words first.";
+const NO_WORDS = "No words yet. Upload a Kindle vocab.db first.";
+const NO_SETS = "No sets yet. Create one from random translated words.";
+const SHORTCUTS = ["10", "20", "30"];
 const button = (name: string): HTMLElement => screen.getByRole("button", { name });
-/** Go to the page with the table, and back to the one with the form, without a page reload. */
-const goToWords = (): Promise<void> => user.click(screen.getByRole("link", { name: "probe-words" }));
-const goToForm = (): Promise<void> => user.click(screen.getByRole("link", { name: "probe-trajectory" }));
-const numberField = (): HTMLElement => screen.getByRole("spinbutton", { name: /^Number of words/ });
+/** Follows one of the trajectory's tabs, so without a page reload. */
+const followTab = (name: "Practice" | "Words"): Promise<void> =>
+  user.click(within(screen.getByRole("navigation", { name: "Trajectory" })).getByRole("link", { name }));
+const numberField = (): HTMLInputElement =>
+  screen.getByLabelText<HTMLInputElement>(/^Number of words/, { selector: "input" });
 const nameField = (): HTMLElement => screen.getByRole("textbox", { name: /^Name/ });
 const formControls = (): HTMLElement[] => [numberField(), nameField(), button("Create set")];
 
 const expectFormDisabled = (): void => {
-  for (const control of formControls()) expect(control).toBeDisabled();
+  for (const control of [...formControls(), ...SHORTCUTS.map(button)]) expect(control).toBeDisabled();
 };
+/** The shortcuts also depend on the number of translated words, so they are not checked here. */
 const expectFormEnabled = (): void => {
   for (const control of formControls()) expect(control).toBeEnabled();
   expect(screen.queryByText(NOTHING_TO_CHOOSE)).not.toBeInTheDocument();
 };
+/** Gives something that should not happen the time to do so. */
+const settle = (): Promise<unknown> => act(() => vi.advanceTimersByTimeAsync(50));
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
@@ -228,9 +242,11 @@ describe("The form of the Practice section", () => {
   it("Scenario: Form is disabled without translated words", async () => {
     serve(holding(4, 0));
     const closeUntranslated = await openPage();
-    expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
-    // The page's part with the sets has the heading "Practice" until it gets its design.
-    expect(screen.getByRole("heading", { name: /^Practice( sets)?$/ })).toBeInTheDocument();
+    // Both in the list, where a phone shows it first, and in the sheet with the disabled form.
+    expect(await screen.findAllByText(NOTHING_TO_CHOOSE)).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "New set" }).closest(".sheet")).toHaveTextContent(NOTHING_TO_CHOOSE);
+    expect(screen.queryByText(NO_SETS)).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_WORDS)).not.toBeInTheDocument();
     expectFormDisabled();
     closeUntranslated();
 
@@ -238,6 +254,7 @@ describe("The form of the Practice section", () => {
     serve(holding(0, 0));
     const closeEmpty = await openPage();
     expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to words" })).not.toBeInTheDocument();
     expectFormDisabled();
     closeEmpty();
 
@@ -245,44 +262,129 @@ describe("The form of the Practice section", () => {
     serve({ ...holding(4, 4), listFails: true });
     await openPage();
     expect(await screen.findByText(LIST_FAILURE)).toBeInTheDocument();
+    expect(screen.queryByText(NOTHING_TO_CHOOSE)).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_SETS)).not.toBeInTheDocument();
     expectFormDisabled();
+  });
+
+  it("Scenario: Go to words opens the Words page", async () => {
+    serve(holding(4, 0));
+    await openPage();
+    const link = await screen.findByRole("link", { name: "Go to words" });
+    expect(link).toHaveClass("btn", "main");
+    await user.click(link);
+    expect(await screen.findByRole("button", { name: "word0" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByTestId("address").textContent).toBe(`/trajectories/${T1.id}/words`);
+    expect(screen.queryByRole("button", { name: "Create set" })).not.toBeInTheDocument();
   });
 
   it("Scenario: Form says how many words there are to choose from", async () => {
     serve(holding(500, 412));
     const close = await openPage();
-    expect(await screen.findByText("412 translated words")).toBeInTheDocument();
+    expect(await screen.findByText("Random words from your 412 translated words.")).toBeInTheDocument();
     expectFormEnabled();
     close();
 
     serve(holding(4, 1));
     await openPage();
-    expect(await screen.findByText("1 translated word")).toBeInTheDocument();
+    expect(await screen.findByText("Random words from your 1 translated word.")).toBeInTheDocument();
     expectFormEnabled();
   });
 
   it("Scenario: Number of words to choose from ignores the book filter", async () => {
     serve(holding(500, 412));
     await openPage();
-    expect(await screen.findByText("412 translated words")).toBeInTheDocument();
+    expect(await screen.findByText("Random words from your 412 translated words.")).toBeInTheDocument();
 
-    await goToWords();
+    await followTab("Words");
     await user.selectOptions(await screen.findByRole("combobox", { name: "Book" }), "b1");
     // Words now shows the words of the book, all of them translated.
     expect(await screen.findByText("3 of 3 words translated")).toBeInTheDocument();
-    await goToForm();
-    expect(await screen.findByText("412 translated words")).toBeInTheDocument();
-    expect(screen.queryByText("3 translated words")).not.toBeInTheDocument();
+    await followTab("Practice");
+    expect(await screen.findByText("Random words from your 412 translated words.")).toBeInTheDocument();
     expectFormEnabled();
+  });
+
+  it("Scenario: Shortcut fills in the number of words", async () => {
+    const { creates } = serve(holding(500, 412));
+    await openPage();
+    // Until the API has said how many words there are, the shortcuts are disabled.
+    await screen.findByText(/\b412 translated words/);
+    await user.click(button("20"));
+    expect(numberField().value).toBe("20");
+    await settle();
+    expect(creates).toEqual([]);
+
+    // Each one replaces what the field holds, and leaves the name alone.
+    await user.type(nameField(), "Evening");
+    for (const shortcut of ["10", "30", "20"]) {
+      await user.click(button(shortcut));
+      expect(numberField().value).toBe(shortcut);
+    }
+    await user.clear(nameField());
+    await settle();
+    expect(creates).toEqual([]);
+
+    await user.click(button("Create set"));
+    expect(await screen.findByText("20 random words")).toBeInTheDocument();
+    expect(creates).toEqual([{ wordCount: 20 }]);
+  });
+
+  it("Scenario: Shortcut above the number of translated words is disabled", async () => {
+    const cases = [
+      { translated: 20, enabled: ["10", "20"] },
+      { translated: 19, enabled: ["10"] },
+      { translated: 9, enabled: [] },
+      { translated: 30, enabled: SHORTCUTS },
+    ];
+    for (const { translated, enabled } of cases) {
+      serve(holding(40, translated));
+      const close = await openPage();
+      await screen.findByText(new RegExp(`\\b${String(translated)} translated words`));
+      const enabledNow = SHORTCUTS.filter((name) => !(button(name) as HTMLButtonElement).disabled);
+      expect(enabledNow, `with ${String(translated)} translated words`).toEqual(enabled);
+      expectFormEnabled();
+      close();
+    }
+  });
+
+  it("Scenario: Practice page without sets says so", async () => {
+    let answerList = (): void => undefined;
+    const listHeld = new Promise<void>((resolve) => {
+      answerList = resolve;
+    });
+    serve({ ...holding(500, 412), listHeld });
+    await openPage();
+    await settle();
+    // Until the API has answered, the page does not know whether there are sets.
+    expect(screen.queryByText(NO_SETS)).not.toBeInTheDocument();
+    expect(screen.queryByText(NOTHING_TO_CHOOSE)).not.toBeInTheDocument();
+    answerList();
+
+    expect(await screen.findByText(NO_SETS)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Practice sets" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "New set" }).closest(".sheet")).toContainElement(numberField());
+    expectFormEnabled();
+    for (const name of SHORTCUTS) expect(button(name)).toBeEnabled();
+    expect(screen.queryByRole("link", { name: "Go to words" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Upload words" })).not.toBeInTheDocument();
+
+    // With the first set, the message goes.
+    await user.type(numberField(), "4");
+    await user.click(button("Create set"));
+    expect(await screen.findByText("4 random words")).toBeInTheDocument();
+    expect(screen.queryByText(NO_SETS)).not.toBeInTheDocument();
   });
 
   it("Scenario: Form follows new translations without a reload", async () => {
     const server = holding(4, 0);
     serve(server);
     const close = await openPage();
-    expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
+    expect(await screen.findAllByText(NOTHING_TO_CHOOSE)).not.toEqual([]);
+    expectFormDisabled();
 
-    await goToWords();
+    await followTab("Words");
     await user.click(await screen.findByRole("button", { name: "Translate missing" }));
     await user.click(await screen.findByRole("button", { name: "Start" }));
     await screen.findByText("Translating: 0 of 4, 0 failed");
@@ -292,21 +394,21 @@ describe("The form of the Practice section", () => {
       await vi.advanceTimersByTimeAsync(TRANSLATION_RUN_POLL_MS);
     });
     await screen.findByText("4 translated, 0 failed");
-    await goToForm();
-    expect(await screen.findByText("4 translated words")).toBeInTheDocument();
+    await followTab("Practice");
+    expect(await screen.findByText("Random words from your 4 translated words.")).toBeInTheDocument();
     expectFormEnabled();
     close();
 
     // The first translation of a single word, made in its open row, counts too.
     serve(holding(4, 0));
     await openPage();
-    expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
-    await goToWords();
+    expect(await screen.findAllByText(NOTHING_TO_CHOOSE)).not.toEqual([]);
+    await followTab("Words");
     await user.click(await screen.findByRole("button", { name: "word0" }));
     await user.click(await screen.findByRole("button", { name: "Translate" }));
     await screen.findByText("1. noun jelentes");
-    await goToForm();
-    expect(await screen.findByText("1 translated word")).toBeInTheDocument();
+    await followTab("Practice");
+    expect(await screen.findByText("Random words from your 1 translated word.")).toBeInTheDocument();
     expectFormEnabled();
   });
 
@@ -314,7 +416,7 @@ describe("The form of the Practice section", () => {
     const server = holding(4, 4);
     const { creates } = serve(server);
     await openPage();
-    expect(await screen.findByText("4 translated words")).toBeInTheDocument();
+    expect(await screen.findByText(/\b4 translated words/)).toBeInTheDocument();
     expect(screen.queryByText(PRACTICE_MESSAGES.notEnoughWords)).not.toBeInTheDocument();
 
     await user.type(numberField(), "5");

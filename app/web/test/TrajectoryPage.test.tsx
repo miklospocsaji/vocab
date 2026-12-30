@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
@@ -77,7 +77,15 @@ function makeClient() {
 const json = (body: unknown, status: number) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 
-function routedFetch(opts: { detail: () => Promise<Response>; upload?: () => Promise<Response> }) {
+const PRACTICE_SETS = { sets: [EVENING], translatedWordCount: 12 };
+/** What a trajectory without words answers. */
+const NO_PRACTICE_SETS = { sets: [], translatedWordCount: 0 };
+
+function routedFetch(opts: {
+  detail: () => Promise<Response>;
+  upload?: () => Promise<Response>;
+  practiceSets?: typeof NO_PRACTICE_SETS;
+}) {
   const fetch = vi.fn<typeof globalThis.fetch>((input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(url, "http://localhost").pathname;
@@ -88,7 +96,7 @@ function routedFetch(opts: { detail: () => Promise<Response>; upload?: () => Pro
     }
     if (path.endsWith("/words")) return json(wordPage, 200);
     if (path.endsWith("/translation-run")) return json({ run: null }, 200);
-    if (path.endsWith("/practice-sets")) return json({ sets: [EVENING], translatedWordCount: 12 }, 200);
+    if (path.endsWith("/practice-sets")) return json(opts.practiceSets ?? PRACTICE_SETS, 200);
     if (path === `/trajectories/${T1.id}`) return opts.detail();
     if (path.endsWith("/trajectories")) return json({ trajectories: [T1] }, 200);
     return json({ status: "ok", database: "ok", commit: "abc" }, 200);
@@ -119,6 +127,7 @@ const page = `/trajectories/${T1.id}`;
 /** The addresses of the trajectory's Practice, Words and Upload pages. */
 const PAGES = [page, `${page}/words`, `${page}/upload`];
 const TOTALS = "4 books, 640 words, 733 lookups";
+const NO_WORDS = "No words yet. Upload a Kindle vocab.db first.";
 
 /** Waits for what only the page at this address has. */
 async function untilContentOf(address: string): Promise<void> {
@@ -199,10 +208,69 @@ describe("Trajectory page shell", () => {
   });
 
   it("Scenario: Page without words shows the empty message", async () => {
-    routedFetch({ detail: () => json(detail(0, 0, 0), 200) });
-    renderAt(page);
-    expect(await screen.findByText("No words yet. Upload a Kindle vocab.db first.")).toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    routedFetch({ detail: () => json(detail(0, 0, 0), 200), practiceSets: NO_PRACTICE_SETS });
+    for (const address of [page, `${page}/words`]) {
+      const close = renderAt(address);
+      expect(await screen.findByText(NO_WORDS), address).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Upload words" }), address).toHaveClass("btn", "main");
+      // The API here would answer with words, so only the page keeps the table out.
+      await settle();
+      expect(screen.getByText(NO_WORDS), address).toBeInTheDocument();
+      expect(screen.queryByRole("table"), address).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox"), address).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Translate/ }), address).not.toBeInTheDocument();
+      // Without words, Words is not the place to go to.
+      expect(screen.queryByRole("link", { name: "Go to words" }), address).not.toBeInTheDocument();
+      close();
+    }
+  });
+
+  it("Scenario: Page without words shows the empty message (not while the totals are read again)", async () => {
+    for (const tab of ["Practice", "Words"]) {
+      // The first answer has no words; the one after the upload waits.
+      let answer: (response: Response) => void = () => undefined;
+      const held = new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+      const answers = [json(detail(0, 0, 0), 200), held];
+      routedFetch({
+        detail: () => answers.shift() ?? Promise.reject(new Error("The details were read a third time")),
+        upload: () => json({ booksAdded: 4, wordsAdded: 640, lookupsAdded: 733, lookupsSkipped: 0 }, 200),
+        practiceSets: NO_PRACTICE_SETS,
+      });
+      const close = renderAt(`${page}/upload`);
+      await userEvent.upload(await screen.findByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
+      await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+      await screen.findByText("Added 4 books, 640 words and 733 lookups.");
+      await waitFor(() => {
+        expect(answers).toEqual([]);
+      });
+
+      await userEvent.click(within(screen.getByRole("navigation", { name: "Trajectory" })).getByRole("link", { name: tab }));
+      await settle();
+      expect(screen.queryByLabelText("Kindle vocab.db"), tab).not.toBeInTheDocument();
+      expect(screen.queryByText(NO_WORDS), tab).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Upload words" }), tab).not.toBeInTheDocument();
+
+      answer(await json(detail(4, 640, 733), 200));
+      expect(await screen.findByText(TOTALS), tab).toBeInTheDocument();
+      if (tab === "Words") expect(await screen.findByRole("table")).toBeInTheDocument();
+      else expect(await screen.findByRole("link", { name: "Go to words" })).toBeInTheDocument();
+      expect(screen.queryByText(NO_WORDS), tab).not.toBeInTheDocument();
+      close();
+    }
+  });
+
+  it("Scenario: Upload words opens the Upload page", async () => {
+    routedFetch({ detail: () => json(detail(0, 0, 0), 200), practiceSets: NO_PRACTICE_SETS });
+    for (const address of [page, `${page}/words`]) {
+      const close = renderAt(address);
+      await userEvent.click(await screen.findByRole("link", { name: "Upload words" }));
+      expect(await screen.findByLabelText("Kindle vocab.db"), address).toBeInTheDocument();
+      expect(screen.getByTestId("address").textContent, address).toBe(`${page}/upload`);
+      expect(screen.queryByText(NO_WORDS), address).not.toBeInTheDocument();
+      close();
+    }
   });
 
   it("Scenario: Old address with a book opens Practice", async () => {
