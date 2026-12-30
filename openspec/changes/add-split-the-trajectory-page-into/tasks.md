@@ -50,7 +50,7 @@
   - Tests: app/web/test/PracticeSectionSets.test.tsx, app/web/test/PracticeSectionForm.test.tsx, app/web/test/PracticeResult.test.tsx
   - Notes: `PracticeSetsPage` takes over the logic of `PracticeSection` without `refreshKey`, in the layout `.two`: "Practice sets" with `PracticeSetItem` as `.items` and `.ask`, and the form in a `.sheet` titled "New set". The form's fields and wording, and the plain "No words yet. Upload a Kindle vocab.db first.", stay as they are until 1.8. Tests that find the section by its old heading "Practice" change; "Cancel" focuses "Delete" again.
 
-- [ ] 1.8 New set sheet with shortcuts, and the empty states that lead on
+- [x] 1.8 New set sheet with shortcuts, and the empty states that lead on
   - Depends on: 1.5, 1.7
   - Scenarios: Form is disabled without translated words; Go to words opens the Words page; Form says how many words there are to choose from; Number of words to choose from ignores the book filter; Form follows new translations without a reload; Shortcut fills in the number of words; Shortcut above the number of translated words is disabled; Practice page without sets says so; Too many words shows a message; Practice section fits a phone; Page without words shows the empty message; Upload words opens the Upload page
   - Files: app/web/src/PracticeSetsPage.tsx, app/web/src/WordsPage.tsx

@@ -1,6 +1,6 @@
 import type { PracticeSet } from "@vocab/contracts";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { createPracticeSet, deletePracticeSet, listPracticeSets, startPracticeSession } from "./api.ts";
 import { formatDate } from "./dates.ts";
@@ -9,7 +9,10 @@ import { trajectoryPath, useTrajectoryPage } from "./trajectory.ts";
 // A trajectory's Practice page: the list of its practice sets, and the form that creates a set of random
 // translated words. The page of a running session is `PracticePage`.
 
-const wordsText = (n: number): string => (n === 1 ? "word" : "words");
+/** The numbers of words that a press fills in. */
+const SHORTCUTS = [10, 20, 30] as const;
+
+const wordsText =(n: number): string => (n === 1 ? "word" : "words");
 
 /** One set of the list. `onDeleted` is called once the API has deleted it. */
 function PracticeSetItem({
@@ -138,7 +141,7 @@ function PracticeSetItem({
 /** Reads the sets each time it is opened, so it follows what was translated on Words meanwhile. */
 export function PracticeSetsPage(): ReactNode {
   const auth = useAuth();
-  const { detail } = useTrajectoryPage();
+  const { detail, loading } = useTrajectoryPage();
   const trajectoryId = detail.trajectory.id;
   /** How many words there are to choose from; undefined until the API has said it. */
   const [translatedWordCount, setTranslatedWordCount] = useState<number | undefined>(undefined);
@@ -199,31 +202,68 @@ export function PracticeSetsPage(): ReactNode {
     void create();
   };
 
+  /** The sets, or why there are none and what to do next; nothing while that is not known. */
+  const list = (): ReactNode => {
+    if (loadError !== undefined) {
+      return (
+        <p className="msg bad" role="alert">
+          {loadError}
+        </p>
+      );
+    }
+    if (sets.length > 0) {
+      return (
+        <ul className="items">
+          {sets.map((set) => (
+            <PracticeSetItem
+              key={set.id}
+              trajectoryId={trajectoryId}
+              set={set}
+              onDeleted={() => {
+                changeSets((current) => current.filter((s) => s.id !== set.id));
+              }}
+            />
+          ))}
+        </ul>
+      );
+    }
+    if (translatedWordCount !== undefined && translatedWordCount > 0) {
+      return <p>No sets yet. Create one from random translated words.</p>;
+    }
+    // Right after a first upload, the details that are read again can bring words.
+    if (detail.wordCount === 0 && !loading) {
+      return (
+        <>
+          <p>No words yet. Upload a Kindle vocab.db first.</p>
+          <div className="row">
+            <Link className="btn main" to={trajectoryPath(trajectoryId, "upload")}>
+              Upload words
+            </Link>
+          </div>
+        </>
+      );
+    }
+    if (translatedWordCount === 0) {
+      return (
+        <>
+          <p>Translate some words first.</p>
+          <div className="row">
+            <Link className="btn main" to={trajectoryPath(trajectoryId, "words")}>
+              Go to words
+            </Link>
+          </div>
+        </>
+      );
+    }
+    return null;
+  };
+
   const disabled = translatedWordCount === undefined || translatedWordCount === 0;
   return (
     <div className="two">
       <div className="stack">
         <h2>Practice sets</h2>
-        {loadError !== undefined && (
-          <p className="msg bad" role="alert">
-            {loadError}
-          </p>
-        )}
-        {sets.length > 0 && (
-          <ul className="items">
-            {sets.map((set) => (
-              <PracticeSetItem
-                key={set.id}
-                trajectoryId={trajectoryId}
-                set={set}
-                onDeleted={() => {
-                  changeSets((current) => current.filter((s) => s.id !== set.id));
-                }}
-              />
-            ))}
-          </ul>
-        )}
-        {detail.wordCount === 0 && <p>No words yet. Upload a Kindle vocab.db first.</p>}
+        {list()}
       </div>
       {/* `noValidate`: the API's messages are shown instead of the browser's. */}
       <form className="sheet" noValidate onSubmit={onSubmit}>
@@ -232,13 +272,14 @@ export function PracticeSetsPage(): ReactNode {
           <p className="quiet">
             {translatedWordCount === 0
               ? "Translate some words first."
-              : `${String(translatedWordCount)} translated ${wordsText(translatedWordCount)}`}
+              : `Random words from your ${String(translatedWordCount)} translated ${wordsText(translatedWordCount)}.`}
           </p>
         )}
         <label className="field">
           Number of words
           <input
             type="number"
+            inputMode="numeric"
             disabled={disabled}
             value={wordCount}
             onChange={(e) => {
@@ -246,10 +287,26 @@ export function PracticeSetsPage(): ReactNode {
             }}
           />
         </label>
+        <div className="row">
+          {SHORTCUTS.map((count) => (
+            <button
+              key={count}
+              type="button"
+              className="btn small"
+              disabled={translatedWordCount === undefined || translatedWordCount < count}
+              onClick={() => {
+                setWordCount(String(count));
+              }}
+            >
+              {count}
+            </button>
+          ))}
+        </div>
         <label className="field">
           Name
           <input
             type="text"
+            placeholder="20 random words"
             disabled={disabled}
             value={name}
             onChange={(e) => {

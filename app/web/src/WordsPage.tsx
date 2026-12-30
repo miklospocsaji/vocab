@@ -9,7 +9,7 @@ import {
   type WordPageResponse,
 } from "@vocab/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import {
   getTranslationRun,
@@ -20,7 +20,7 @@ import {
   translateWord,
 } from "./api.ts";
 import { formatDate, formatDateTime } from "./dates.ts";
-import { useTrajectoryPage } from "./trajectory.ts";
+import { trajectoryPath, useTrajectoryPage } from "./trajectory.ts";
 import { TranslationPanel, type TranslationState } from "./Translation.tsx";
 
 type Opened = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ok"; lookups: WordLookup[] };
@@ -68,7 +68,7 @@ const runStatus = ({ total, translated, failed, endedAt }: TranslationRun): stri
 /** A trajectory's Words page: the filters, the translation run and the word table. */
 export function WordsPage(): ReactNode {
   const auth = useAuth();
-  const { detail, runStartRef } = useTrajectoryPage();
+  const { detail, loading, runStartRef } = useTrajectoryPage();
   const trajectoryId = detail.trajectory.id;
   const [params, setParams] = useSearchParams();
   const book = params.get("book") ?? undefined;
@@ -325,41 +325,53 @@ export function WordsPage(): ReactNode {
     setParams(next);
   };
 
+  if (!hasWords) {
+    // Right after a first upload, the details that are read again can bring words.
+    if (loading) return null;
+    return (
+      <div className="stack">
+        <p className="trajectory-lead">No words yet. Upload a Kindle vocab.db first.</p>
+        <div className="row">
+          <Link className="btn main" to={trajectoryPath(trajectoryId, "upload")}>
+            Upload words
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="stack">
-      {detail.wordCount === 0 && <p>No words yet. Upload a Kindle vocab.db first.</p>}
-      {detail.wordCount > 0 && (
-        <p>
-          <select
-            aria-label="Book"
-            style={{ minHeight: 44, maxWidth: "100%" }}
-            value={book ?? ""}
-            onChange={(e) => {
-              setChoice("book", e.target.value);
-            }}
-          >
-            <option value="">{`All books (${String(detail.wordCount)} words)`}</option>
-            {detail.books.map((b) => (
-              <option key={b.id} value={b.id} style={wrap}>{`${b.title ?? ""} (${String(b.wordCount)} words)`}</option>
-            ))}
-          </select>{" "}
-          <select
-            aria-label="Sort"
-            style={{ minHeight: 44, maxWidth: "100%" }}
-            value={sort}
-            onChange={(e) => {
-              setChoice("sort", e.target.value);
-            }}
-          >
-            <option value="last">Last looked up</option>
-            <option value="lookups">Most lookups</option>
-            <option value="az">A to Z</option>
-          </select>
-        </p>
-      )}
+      <p>
+        <select
+          aria-label="Book"
+          style={{ minHeight: 44, maxWidth: "100%" }}
+          value={book ?? ""}
+          onChange={(e) => {
+            setChoice("book", e.target.value);
+          }}
+        >
+          <option value="">{`All books (${String(detail.wordCount)} words)`}</option>
+          {detail.books.map((b) => (
+            <option key={b.id} value={b.id} style={wrap}>{`${b.title ?? ""} (${String(b.wordCount)} words)`}</option>
+          ))}
+        </select>{" "}
+        <select
+          aria-label="Sort"
+          style={{ minHeight: 44, maxWidth: "100%" }}
+          value={sort}
+          onChange={(e) => {
+            setChoice("sort", e.target.value);
+          }}
+        >
+          <option value="last">Last looked up</option>
+          <option value="lookups">Most lookups</option>
+          <option value="az">A to Z</option>
+        </select>
+      </p>
       {run !== undefined && run !== null && <p>{runStatus(run)}</p>}
-      {detail.wordCount > 0 && words.kind === "error" && <p role="alert">{words.message}</p>}
-      {detail.wordCount > 0 && words.kind === "ok" && (
+      {words.kind === "error" && <p role="alert">{words.message}</p>}
+      {words.kind === "ok" && (
         <>
           <p>{`${String(words.page.translatedCount)} of ${String(words.page.total)} words translated`}</p>
           {(() => {
