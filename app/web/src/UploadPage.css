@@ -1,1 +1,5 @@
 /* What is the Upload page's own. */
+/* The numbers of the steps are the list's own; `design.css` takes them, and the room for them, away. */
+.upload-steps { list-style: decimal; padding-left: 1.4em; }
+/* The browser's file button needs more room above and below it than a line of text. */
+.field .upload-file { height: auto; padding: 10px 14px; }

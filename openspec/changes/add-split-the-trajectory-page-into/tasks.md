@@ -57,7 +57,7 @@
   - Tests: app/web/test/PracticeSectionForm.test.tsx, app/web/test/PracticeSectionSets.test.tsx, app/web/test/TrajectoryPage.test.tsx
   - Notes: the list's five states in the design's order, and on Words only the empty message and "Upload words" without stored words. Neither page shows "No words yet" while the details are read again.
 
-- [ ] 1.9 Upload page in the design, with "See the words", and the checks across all three pages
+- [x] 1.9 Upload page in the design, with "See the words", and the checks across all three pages
   - Depends on: 1.4, 1.5, 1.8
   - Scenarios: Upload page shows the three steps; First upload fills an empty page; See the words opens Words with the new data; Upload that adds only lookups refreshes the page; Upload that adds nothing leaves the table unchanged; Refused upload leaves the table unchanged; Each page holds only its own content; Trajectory page controls are 44px high on a phone; Practice controls are 44px high on a phone; Trajectory page fits a phone
   - Files: app/web/src/UploadPage.tsx, app/web/src/UploadPage.css, app/web/src/Upload.tsx (removed)
