@@ -9,7 +9,7 @@ import {
   type PracticeAnswerResult,
   type PracticeSessionWord,
 } from "@vocab/contracts";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router";
@@ -290,6 +290,84 @@ async function expectResult(result: string): Promise<void> {
   expect(document.body.textContent).not.toContain(SAVING_FAILED);
 }
 
+/** The result's sentence, bar and counts for these words of a session. */
+type Expected = {
+  heading: "Set finished" | "Practice ended";
+  sentence: string;
+  /** The right, wrong and don't know parts of the bar, in percent of the whole bar. */
+  bar: [right: number, wrong: number, dontKnow: number];
+  counts: Record<string, number>;
+};
+
+/** Every part of the bar, in its order, as its width in percent. A part without an answer may be left out or be 0 wide. */
+function barParts(): { el: HTMLElement; width: number }[] {
+  const bars = [...screen.getByRole("main").querySelectorAll<HTMLElement>(".bar")];
+  expect(bars).toHaveLength(1);
+  // The sentence says the same, so a screen reader leaves the bar out.
+  expect(bars[0]).toHaveAttribute("aria-hidden", "true");
+  return [...(bars[0]?.children ?? [])].map((el) => {
+    const { width } = (el as HTMLElement).style;
+    expect(width).toMatch(/^[\d.]+%$/);
+    return { el: el as HTMLElement, width: parseFloat(width) };
+  });
+}
+
+/** The large count with this name: the element of the number, which stands beside the name. */
+function countOf(name: string): HTMLElement {
+  const label = within(screen.getByRole("main")).getByText(name);
+  let group: HTMLElement | null = label;
+  while (group !== null && !/\d/.test(group.textContent)) group = group.parentElement;
+  const number = [...(group?.querySelectorAll<HTMLElement>("*") ?? [])].find((el) => /^\d+$/.test(el.textContent.trim()));
+  if (group === null || number === undefined) throw new Error(`No number beside "${name}"`);
+  // Nothing else is with them, so the number is this name's and not a neighbour's.
+  expect(group.textContent.replace(name, "").trim()).toBe(number.textContent.trim());
+  return number;
+}
+
+/** Waits for the result and checks all it shows. */
+async function expectWholeResult({ heading, sentence, bar, counts }: Expected): Promise<void> {
+  await expectResult(sentence);
+  expect(screen.getAllByRole("heading").map((el) => el.textContent)).toEqual([heading]);
+  expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  const widths = barParts().map((part) => part.width).filter((width) => width > 0);
+  const expected = bar.filter((width) => width > 0);
+  expect(widths).toHaveLength(expected.length);
+  expected.forEach((width, i) => {
+    expect(widths[i]).toBeCloseTo(width, 1);
+  });
+  for (const [name, count] of Object.entries(counts)) {
+    expect(countOf(name).textContent.trim(), name).toBe(String(count));
+  }
+}
+
+const wrapsAnywhere = (el: Element | null): boolean =>
+  el !== null && (getComputedStyle(el).overflowWrap === "anywhere" || wrapsAnywhere(el.parentElement));
+
+/** The test DOM has no layout, so this checks the styles that decide the widths and the tap targets. */
+function expectFitsPhone(): void {
+  for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
+    const style = getComputedStyle(el);
+    for (const width of [style.width, style.minWidth]) {
+      if (width.endsWith("px")) expect(parseFloat(width)).toBeLessThanOrEqual(390);
+    }
+    expect(Number(el.getAttribute("width") ?? "0")).toBeLessThanOrEqual(390);
+    // Buttons side by side in a flex row wrap, so they never push each other off the screen.
+    const isRow = style.display === "flex" && !style.flexDirection.startsWith("column");
+    if (isRow && el.querySelectorAll(":scope > button").length > 1) expect(style.flexWrap).toBe("wrap");
+    // Text without a space to break at wraps anywhere; the style is inherited.
+    const ownText = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
+    if (ownText.length >= 30) expect(style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
+    if (/\S{30}/.test(ownText)) expect(wrapsAnywhere(el), `"${ownText.slice(0, 40)}…" wraps`).toBe(true);
+  }
+  for (const control of [...screen.queryAllByRole("button"), ...screen.queryAllByRole("link")]) {
+    expect(control).toBeVisible();
+    const { display, minHeight } = getComputedStyle(control);
+    expect(parseFloat(minHeight), control.textContent).toBeGreaterThanOrEqual(44);
+    // A minimum height has no effect on an inline element, which a link is by default.
+    expect(display, control.textContent).not.toBe("inline");
+  }
+}
+
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
   vi.useFakeTimers();
@@ -484,32 +562,6 @@ describe("Result on the practice page", () => {
       answer: null,
     };
 
-    // The test DOM has no layout, so this checks the styles that decide the widths and the tap targets.
-    const wrapsAnywhere = (el: Element | null): boolean =>
-      el !== null && (getComputedStyle(el).overflowWrap === "anywhere" || wrapsAnywhere(el.parentElement));
-    const expectFitsPhone = (): void => {
-      for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
-        const style = getComputedStyle(el);
-        for (const width of [style.width, style.minWidth]) {
-          if (width.endsWith("px")) expect(parseFloat(width)).toBeLessThanOrEqual(390);
-        }
-        expect(Number(el.getAttribute("width") ?? "0")).toBeLessThanOrEqual(390);
-        // Buttons side by side in a flex row wrap, so they never push each other off the screen.
-        const isRow = style.display === "flex" && !style.flexDirection.startsWith("column");
-        if (isRow && el.querySelectorAll(":scope > button").length > 1) expect(style.flexWrap).toBe("wrap");
-        // Text without a space to break at wraps anywhere; the style is inherited.
-        const ownText = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
-        if (ownText.length >= 30) expect(style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
-        if (/\S{30}/.test(ownText)) expect(wrapsAnywhere(el), `"${ownText.slice(0, 40)}…" wraps`).toBe(true);
-      }
-      for (const control of [...screen.queryAllByRole("button"), ...screen.queryAllByRole("link")]) {
-        expect(control).toBeVisible();
-        const { display, minHeight } = getComputedStyle(control);
-        expect(parseFloat(minHeight), control.textContent).toBeGreaterThanOrEqual(44);
-        // A minimum height has no effect on an inline element, which a link is by default.
-        expect(display, control.textContent).not.toBe("inline");
-      }
-    };
     /** The page is as high as the screen and cuts off the rest; only the card scrolls, with these texts in it. */
     const expectOnlyCardScrolls = (texts: string[]): void => {
       // The test DOM leaves the shorthand `overflow` as it is, where the last value is the vertical one.
@@ -575,6 +627,118 @@ describe("Result on the practice page", () => {
     await tap("End Practice");
     await until(() => {
       expect(screen.getByText("1 of 2 words: 0 right, 0 wrong, 1 don't know, 1 hint")).toBeInTheDocument();
+    });
+  });
+
+  it("Scenario: Result has the sentence, the bar and the counts", async () => {
+    addTrajectoryStyles("light");
+    const words = Array.from({ length: 20 }, (_, i): Word => {
+      const word = practiceWord(`word${String(i + 1)}`);
+      if (i >= 12) return word;
+      return answered(word, i < 8 ? "right" : i < 9 ? "wrong" : "dont-know", i % 3 === 0);
+    });
+    serve(words);
+    openPage();
+    await expectWord("word13", "13 of 20");
+    press("End Practice");
+    await expectWholeResult({
+      heading: "Practice ended",
+      sentence: "12 of 20 words: 8 right, 1 wrong, 3 don't know, 4 hints",
+      bar: [40, 5, 15],
+      counts: { right: 8, wrong: 1, "don't know": 3, hints: 4 },
+    });
+
+    // The parts can be told from each other, and none grows into the empty rest of the bar.
+    const looks = barParts().map(({ el }) => {
+      const { background, backgroundColor, backgroundImage, opacity, flexGrow } = getComputedStyle(el);
+      expect(Number(flexGrow)).toBe(0);
+      return [background, backgroundColor, backgroundImage, opacity].join(" | ");
+    });
+    expect(new Set(looks).size).toBe(3);
+
+    // The counts are larger than the page's titles of 28px, and so than all its text.
+    for (const name of ["right", "wrong", "don't know", "hints"]) {
+      const lengths = [...getComputedStyle(countOf(name)).fontSize.matchAll(/([\d.]+)px/g)].map((m) => Number(m[1]));
+      expect(Math.min(...lengths), name).toBeGreaterThan(28);
+      expect(lengths, name).not.toEqual([]);
+    }
+  });
+
+  it("Scenario: Finished set says so", async () => {
+    // Three words, whose shares are no whole percents: the parts still fill the bar.
+    serve([answered(THIMBLE, "wrong", false), answered(GOSSAMER, "dont-know", false), ABHORS]);
+    openPage();
+    await expectWord("abhors", "3 of 3");
+    press("I know");
+    press("I was right");
+    await expectWholeResult({
+      heading: "Set finished",
+      sentence: "3 of 3 words: 1 right, 1 wrong, 1 don't know, 0 hints",
+      bar: [100 / 3, 100 / 3, 100 / 3],
+      counts: { right: 1, wrong: 1, "don't know": 1, hints: 0 },
+    });
+    expect(barParts().reduce((sum, part) => sum + part.width, 0)).toBeCloseTo(100, 1);
+  });
+
+  it("Scenario: Result without answers has an empty bar", async () => {
+    serve(FOUR_WORDS);
+    openPage();
+    await expectWord("thimble", "1 of 4");
+    press("End Practice");
+    await expectWholeResult({
+      heading: "Practice ended",
+      sentence: "0 of 4 words: 0 right, 0 wrong, 0 don't know, 0 hints",
+      bar: [0, 0, 0],
+      counts: { right: 0, wrong: 0, "don't know": 0, hints: 0 },
+    });
+  });
+
+  it("Scenario: Single hint is named in the singular", async () => {
+    serve([answered(THIMBLE, "right", true), answered(GOSSAMER, "wrong", false)], { endedAt: ENDED_AT });
+    openPage();
+    await expectWholeResult({
+      heading: "Set finished",
+      sentence: "2 of 2 words: 1 right, 1 wrong, 0 don't know, 1 hint",
+      bar: [50, 50, 0],
+      counts: { right: 1, wrong: 1, "don't know": 0, hint: 1 },
+    });
+    expect(screen.queryByText("hints")).not.toBeInTheDocument();
+  });
+
+  it("Scenario: Practice result fits a phone", async () => {
+    setPhone();
+    addTrajectoryStyles();
+    // The widest counts there are: three digits.
+    const words = Array.from({ length: 100 }, (_, i) => answered(practiceWord(`word${String(i + 1)}`), "right", true));
+    serve(words, { endedAt: ENDED_AT });
+    openPage();
+    await expectWholeResult({
+      heading: "Set finished",
+      sentence: "100 of 100 words: 100 right, 0 wrong, 0 don't know, 100 hints",
+      bar: [100, 0, 0],
+      counts: { right: 100, wrong: 0, "don't know": 0, hints: 100 },
+    });
+    expectFitsPhone();
+
+    // Nothing around the counts cuts them off.
+    const main = within(screen.getByRole("main"));
+    for (const name of ["right", "wrong", "don't know", "hints"]) {
+      for (const el of [main.getByText(name), countOf(name)]) {
+        expect(el).toBeVisible();
+        for (let at: Element | null = el; at !== null; at = at.parentElement) {
+          const { overflow, overflowX, overflowY } = getComputedStyle(at);
+          expect(`${overflow} ${overflowX} ${overflowY}`, name).not.toMatch(/hidden|clip|auto|scroll/);
+        }
+      }
+    }
+
+    // user-event waits for timers of its own, so here the clock runs.
+    vi.useRealTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+    await user.pointer({ keys: "[TouchA]", target: screen.getByRole("link", { name: "Back to the trajectory" }) });
+    await until(() => {
+      expect(screen.getByTestId("address")).toHaveAttribute("data-address", TRAJECTORY_PATH);
     });
   });
 });
