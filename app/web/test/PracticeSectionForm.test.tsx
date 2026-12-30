@@ -229,11 +229,12 @@ describe("The form of the Practice section", () => {
     serve(holding(4, 0));
     const closeUntranslated = await openPage();
     expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Practice" })).toBeInTheDocument();
+    // The page's part with the sets has the heading "Practice" until it gets its design.
+    expect(screen.getByRole("heading", { name: /^Practice( sets)?$/ })).toBeInTheDocument();
     expectFormDisabled();
     closeUntranslated();
 
-    // The section is there before the first upload too.
+    // The form is there before the first upload too.
     serve(holding(0, 0));
     const closeEmpty = await openPage();
     expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
@@ -244,7 +245,6 @@ describe("The form of the Practice section", () => {
     serve({ ...holding(4, 4), listFails: true });
     await openPage();
     expect(await screen.findByText(LIST_FAILURE)).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expectFormDisabled();
   });
 

@@ -8,6 +8,8 @@ import {
   type PracticeSessionWord,
   type PracticeSet,
 } from "@vocab/contracts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -16,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { resetViewport, setPhone } from "./viewport.ts";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -250,7 +253,7 @@ function openAt(path: string): () => void {
   };
 }
 
-/** Opens the trajectory's page and waits for its Practice section to know what there is to choose from. */
+/** Opens the trajectory's Practice page and waits for it to know what there is to choose from. */
 async function openTrajectory(): Promise<() => void> {
   const close = openAt(TRAJECTORY_PAGE);
   await screen.findByText("4 translated words");
@@ -342,6 +345,16 @@ const untilHeld = (server: Server, count: number): Promise<void> =>
     expect(server.held).toHaveLength(count);
   });
 
+/** Vitest leaves imported CSS empty, so this puts the stylesheets in the document, in the order of `main.tsx`. */
+function addStyles(): void {
+  for (const file of ["design.css", "Header.css", "TrajectoryTabs.css", "TrajectoryLayout.css"]) {
+    const style = document.createElement("style");
+    style.dataset["test"] = file;
+    style.textContent = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
+    document.head.append(style);
+  }
+}
+
 const originalTz = process.env["TZ"];
 
 beforeEach(() => {
@@ -349,6 +362,8 @@ beforeEach(() => {
   process.env["TZ"] = "Europe/Budapest";
 });
 afterEach(() => {
+  for (const style of document.head.querySelectorAll("style[data-test]")) style.remove();
+  resetViewport();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -357,7 +372,7 @@ afterEach(() => {
 });
 
 // Every case of a scenario is inside its one test: each test here is named after a scenario.
-describe("The list of sets of the Practice section", () => {
+describe("The list of sets on the Practice page", () => {
   it("Scenario: Created set appears first in the list", async () => {
     const server = serve([EVENING, MORNING]);
     const close = await openTrajectory();
@@ -450,6 +465,24 @@ describe("The list of sets of the Practice section", () => {
     expect(address()).toBe(PRACTICE_PAGE);
     await settle();
     expect(server.requests.filter((r) => !r.startsWith("GET "))).toEqual([]);
+  });
+
+  it("Scenario: Continue is the main button of an unfinished set", async () => {
+    serve([{ ...EVENING, unfinishedSessionId: SESSION_ID }, MORNING], { setId: EVENING.id, words: WORDS, endedAt: null });
+    await openTrajectory();
+    await untilSets(["Evening", "Morning"]);
+    // The styles of the buttons are the design system's classes.
+    expect(controlOf("Evening", "Continue")).toHaveClass("btn", "main");
+    expect(controlOf("Morning", "Practise")).toHaveClass("btn");
+    expect(controlOf("Morning", "Practise")).not.toHaveClass("main");
+    // "Continue" is the only main button of the list, and the list says why.
+    const list = entryOf("Evening").closest("ul");
+    expect(list?.querySelectorAll(".btn.main")).toHaveLength(1);
+    expect(entryOf("Evening")).toHaveTextContent("Unfinished");
+    expect(entryOf("Morning")).not.toHaveTextContent("Unfinished");
+    // The page's two parts: the list, and the form.
+    expect(screen.getByRole("heading", { level: 2, name: "Practice sets" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New set" }).closest(".sheet")).toContainElement(numberField());
   });
 
   it("Scenario: Closed page leaves the session unfinished", async () => {
@@ -560,44 +593,50 @@ describe("The list of sets of the Practice section", () => {
     await settle();
     expectSets(["Evening", "Morning"]);
     expect(deletesIn(server)).toEqual([]);
+    // The focus is not lost with the confirmation: it goes back to where the user came from.
+    expect(controlOf("Evening", "Delete")).toHaveFocus();
   });
 
   it("Scenario: Practice section fits a phone", async () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 844);
+    setPhone();
+    addStyles();
     const tap = (target: HTMLElement): Promise<unknown> => user.pointer({ keys: "[TouchA]", target });
     const longName = "x".repeat(60);
     const server = serve([{ ...EVENING, name: longName }, { ...MORNING, unfinishedSessionId: SESSION_ID }]);
     await openTrajectory();
     await untilSets([longName, "Morning"]);
-    const section = screen.getByRole("heading", { name: "Practice" }).closest("section");
-    if (section === null) throw new Error("The Practice section is not a section");
+    const section = screen.getByRole("main");
+    const wrapsAnywhere = (el: Element | null): boolean =>
+      el !== null && (getComputedStyle(el).overflowWrap === "anywhere" || wrapsAnywhere(el.parentElement));
 
     // The test DOM has no layout, so this checks the styles that decide the widths and the tap targets.
     const expectFitsPhone = (): void => {
       for (const el of section.querySelectorAll<HTMLElement>("*")) {
-        for (const width of [el.style.width, el.style.minWidth]) {
+        const style = getComputedStyle(el);
+        for (const width of [style.width, style.minWidth]) {
           if (width.endsWith("px")) expect(parseFloat(width)).toBeLessThanOrEqual(390);
         }
         expect(Number(el.getAttribute("width") ?? "0")).toBeLessThanOrEqual(390);
-        expect(el.style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
-        if (/flex$/.test(el.style.display) && !el.style.flexDirection.startsWith("column") && el.children.length > 1) {
-          expect(el.style.flexWrap).toBe("wrap");
+        expect(style.whiteSpace).not.toMatch(/^(nowrap|pre)$/);
+        if (/flex$/.test(style.display) && !style.flexDirection.startsWith("column") && el.children.length > 1) {
+          expect(style.flexWrap).toBe("wrap");
         }
         // Text without a space to break at wraps anywhere; the style is inherited.
         const ownText = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
-        if (/\S{30}/.test(ownText)) {
-          expect(el.closest('[style*="overflow-wrap: anywhere"]'), `"${ownText.slice(0, 40)}…" wraps`).not.toBeNull();
-        }
+        if (/\S{30}/.test(ownText)) expect(wrapsAnywhere(el), `"${ownText.slice(0, 40)}…" wraps`).toBe(true);
       }
       const fields = [numberField(), nameField()];
-      for (const field of fields) expect(field.style.maxWidth).toBe("100%");
+      for (const field of fields) {
+        const { width, maxWidth } = getComputedStyle(field);
+        expect([width, maxWidth], "the field is no wider than its place").toContain("100%");
+      }
       for (const control of [...fields, ...controlsIn(section)]) {
+        const { display, minHeight } = getComputedStyle(control);
         expect(control).toBeVisible();
         expect(control).toBeEnabled();
-        expect(parseFloat(control.style.minHeight)).toBeGreaterThanOrEqual(44);
+        expect(parseFloat(minHeight)).toBeGreaterThanOrEqual(44);
         // A minimum height has no effect on an inline element, which a link is by default.
-        if (control.tagName === "A") expect(getComputedStyle(control).display).not.toBe("inline");
+        if (control.tagName === "A") expect(display).not.toBe("inline");
       }
     };
     expectFitsPhone();

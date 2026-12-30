@@ -3,12 +3,15 @@ import {
   AnswerPracticeWordResponse,
   PracticeSession,
   PracticeSessionState,
+  PracticeSetListResponse,
+  TrajectoryDetailResponse,
   type PracticeAnswerResult,
   type PracticeSessionWord,
 } from "@vocab/contracts";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import type { ReactNode } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
@@ -23,7 +26,10 @@ const CONFIG = {
 const TRAJECTORY_ID = "11111111-1111-4111-8111-111111111111";
 const SET_ID = "22222222-2222-4222-8222-222222222222";
 const SESSION_ID = "33333333-3333-4333-8333-333333333333";
-const SESSION_PATH = `/trajectories/${TRAJECTORY_ID}/practice-sessions/${SESSION_ID}`;
+const TRAJECTORY_PATH = `/trajectories/${TRAJECTORY_ID}`;
+const SESSION_PATH = `${TRAJECTORY_PATH}/practice-sessions/${SESSION_ID}`;
+const READ_TRAJECTORY = `GET ${TRAJECTORY_PATH}`;
+const READ_SETS = `GET ${TRAJECTORY_PATH}/practice-sets`;
 const READ = `GET ${SESSION_PATH}`;
 const ANSWER = `POST ${SESSION_PATH}/answers`;
 const END = `POST ${SESSION_PATH}/end`;
@@ -89,6 +95,25 @@ const resultOf = (words: readonly Word[]): PracticeSession["result"] => {
   };
 };
 
+/** The trajectory of the session, and its one set. */
+const DETAIL = TrajectoryDetailResponse.parse({
+  trajectory: {
+    id: TRAJECTORY_ID,
+    name: "English reading",
+    foreignLanguage: "en",
+    ownLanguage: "hu",
+    createdAt: "2026-01-01T10:00:00.000Z",
+  },
+  bookCount: 1,
+  wordCount: 4,
+  lookupCount: 4,
+  books: [{ id: "b1", title: "Project Hail Mary", wordCount: 4 }],
+});
+const SETS = PracticeSetListResponse.parse({
+  sets: [{ id: SET_ID, name: "Evening", wordCount: 4, createdAt: STARTED_AT, unfinishedSessionId: null }],
+  translatedWordCount: 4,
+});
+
 /** The API with one session of `words`. */
 function serve(words: Word[], start: Partial<Pick<Server, "endedAt" | "answerReplies" | "endReplies">> = {}): Server {
   const server: Server = { words, endedAt: null, answerReplies: [], endReplies: [], requests: [], ...start };
@@ -136,6 +161,8 @@ function serve(words: Word[], start: Partial<Pick<Server, "endedAt" | "answerRep
       if (path.endsWith("/config.json")) return Promise.resolve(json(CONFIG));
       if (path.endsWith("/me")) return Promise.resolve(json({ userId: "u", email: "a@b.co" }));
       if (path.includes("/practice-")) server.requests.push(request);
+      if (request === READ_TRAJECTORY) return Promise.resolve(json(DETAIL));
+      if (request === READ_SETS) return Promise.resolve(json(SETS));
       if (request === READ) {
         return Promise.resolve(
           json(
@@ -185,6 +212,12 @@ const settle = async (): Promise<void> => {
   for (let round = 0; round < 10; round += 1) await pass(0);
 };
 
+/** Holds the address the app is at, next to the app; as an attribute, since the checks here read all the text. */
+function Address(): ReactNode {
+  const { pathname, search } = useLocation();
+  return <span data-testid="address" data-address={pathname + search} />;
+}
+
 /** Opens the session's page; returns what closes it. */
 function openPage(): () => void {
   const createClient = (() =>
@@ -202,6 +235,7 @@ function openPage(): () => void {
       <AuthProvider createClient={createClient}>
         <App />
       </AuthProvider>
+      <Address />
     </MemoryRouter>,
   );
   return unmount;
@@ -388,6 +422,21 @@ describe("Result on the practice page", () => {
       expect(server.requests).toEqual([READ, READ]);
       closeReloaded();
     }
+  });
+
+  it("Scenario: Back to the trajectory opens Practice", async () => {
+    serve([answered(THIMBLE, "right", false)], { endedAt: ENDED_AT });
+    openPage();
+    await expectResult("1 of 1 words: 1 right, 0 wrong, 0 don't know, 0 hints");
+    fireEvent.click(screen.getByRole("link", { name: "Back to the trajectory" }));
+    // The trajectory's name, and the set and the form that only Practice has.
+    await until(() => {
+      expect(screen.getByRole("heading", { level: 1, name: DETAIL.trajectory.name })).toBeInTheDocument();
+      expect(screen.getByText("Evening")).toBeInTheDocument();
+      expect(button("Create set")).toBeEnabled();
+    });
+    expect(screen.getByTestId("address")).toHaveAttribute("data-address", TRAJECTORY_PATH);
+    expect(screen.queryByRole("link", { name: "Back to the trajectory" })).not.toBeInTheDocument();
   });
 
   it("Scenario: Practice page fits a phone", async () => {
