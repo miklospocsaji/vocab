@@ -6,7 +6,7 @@ import { useAuth } from "../src/AuthProvider.tsx";
 // Upload page, at `/trajectories/<id>/upload`.
 
 /** While the app has no page at this address of a trajectory, opens `/trajectories/<id>` instead, with the same query. */
-function UntilPageMoves({ page }: { page: "words" | "upload" }): ReactNode {
+function UntilPageMoves({ page }: { page: "words" }): ReactNode {
   const { state } = useAuth();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -26,11 +26,6 @@ function UntilPageMoves({ page }: { page: "words" | "upload" }): ReactNode {
  */
 export function UntilWordsMoves(): ReactNode {
   return <UntilPageMoves page="words" />;
-}
-
-/** The same for the tests of the upload, until Upload has its own address. */
-export function UntilUploadMoves(): ReactNode {
-  return <UntilPageMoves page="upload" />;
 }
 
 /** Links between a trajectory's pages, followed without a reload: the app itself has no tabs yet. */

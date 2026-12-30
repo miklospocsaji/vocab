@@ -1,14 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { addTrajectoryStyles, removeTrajectoryStyles } from "./styles.ts";
 import { resetViewport, setPhone } from "./viewport.ts";
-import { UntilUploadMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -81,6 +79,7 @@ const ANSWERS: Record<string, unknown> = {
     translatedWordCount: 2,
     sets: [{ id: SET_ID, name: "Evening", wordCount: 2, createdAt: NOW, unfinishedSessionId: null }],
   },
+  [`POST ${T1_PATH}/uploads`]: { booksAdded: 0, wordsAdded: 0, lookupsAdded: 0, lookupsSkipped: 0 },
   [`GET ${SESSION_PATH}`]: SESSION,
   [`POST ${SESSION_PATH}/answers`]: {
     answer: { wordId: "en:thimble", hintUsed: false, result: "dont-know", answerMs: 1_000, answeredAt: NOW + 1_000 },
@@ -108,7 +107,6 @@ function openApp(address: string): () => void {
     <MemoryRouter initialEntries={[address]}>
       <AuthProvider createClient={createClient}>
         <App />
-        <UntilUploadMoves />
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -143,17 +141,11 @@ beforeEach(() => {
       return answer === undefined ? json({ message: `Unexpected request ${request}` }, 404) : json(answer);
     }),
   );
-  // Vitest leaves imported CSS empty, so the stylesheets go in here, in the order of `main.tsx`.
-  for (const file of ["design.css", "Header.css", "TrajectoryTabs.css", "TrajectoryLayout.css"]) {
-    const style = document.createElement("style");
-    style.dataset["test"] = file;
-    style.textContent = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
-    document.head.append(style);
-  }
+  addTrajectoryStyles();
 });
 
 afterEach(() => {
-  for (const style of document.head.querySelectorAll("style[data-test]")) style.remove();
+  removeTrajectoryStyles();
   resetViewport();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -162,33 +154,45 @@ afterEach(() => {
 // The test DOM has no layout: these tests check the computed styles that decide a control's height.
 describe("Control heights on a phone", () => {
   it("Scenario: Trajectory page controls are 44px high on a phone", async () => {
-    // Until the shared heading is there, the link to the list is still "<<<".
-    const backLink = { name: /^(All trajectories|<<<)$/ };
+    /** The links that every one of the three pages has: "All trajectories" and the tabs. */
+    const expectSharedLinks = (): void => {
+      expect(screen.getByRole("link", { name: "All trajectories" })).toBeInTheDocument();
+      const tabs = within(screen.getByRole("navigation", { name: "Trajectory" })).getAllByRole("link");
+      expect(tabs.map((tab) => tab.textContent)).toEqual(["Practice", "Words", "Upload"]);
+    };
     // Every part that the scenario names is there, with its controls: first Practice with a set.
     const closePractice = openApp(T1_PATH);
     await screen.findByText("Evening");
-    expect(await screen.findByRole("link", backLink)).toBeInTheDocument();
-    for (const name of ["Create set", "Practise", "Delete"]) expect(button(name)).toBeInTheDocument();
+    await userEvent.click(button("Delete"));
+    for (const name of ["Create set", "10", "20", "30", "Practise", "Delete", "Yes, delete", "Cancel"]) {
+      expect(button(name)).toBeInTheDocument();
+    }
+    expectSharedLinks();
     expect(lowControls()).toEqual([]);
     closePractice();
 
-    // Then Upload.
-    const closeUpload = openApp(`${T1_PATH}/upload`);
-    expect(await screen.findByLabelText("Kindle vocab.db")).toHaveAttribute("type", "file");
-    expect(screen.getByRole("link", backLink)).toBeInTheDocument();
-    expect(button("Upload")).toBeInTheDocument();
-    expect(lowControls()).toEqual([]);
-    closeUpload();
-
     // Then Words, with an opened word.
-    openApp(`${T1_PATH}/words`);
+    const closeWords = openApp(`${T1_PATH}/words`);
     await userEvent.click(await screen.findByRole("button", { name: "propulsion" }));
     await screen.findByText("The propulsion failed.");
     expect(await screen.findByRole("button", { name: "Translate" })).toBeInTheDocument();
-    expect(screen.getByRole("link", backLink)).toBeInTheDocument();
     for (const name of ["Translate all", "Next"]) expect(button(name)).toBeInTheDocument();
     expect(screen.getAllByRole("combobox")).toHaveLength(2);
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expectSharedLinks();
+    expect(lowControls()).toEqual([]);
+    closeWords();
+
+    // Then Upload, with an upload's result.
+    openApp(`${T1_PATH}/upload`);
+    const field = await screen.findByLabelText("Kindle vocab.db");
+    expect(field).toHaveAttribute("type", "file");
+    await userEvent.upload(field, new File(["x"], "vocab.db"));
+    await userEvent.click(button("Upload"));
+    await screen.findByText("Nothing new in this file.");
+    expect(screen.getByRole("link", { name: "See the words" })).toBeInTheDocument();
+    expect(button("Upload")).toBeInTheDocument();
+    expectSharedLinks();
     expect(lowControls()).toEqual([]);
   });
 

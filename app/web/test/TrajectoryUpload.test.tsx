@@ -6,7 +6,7 @@ import { UPLOAD_MAX_BYTES } from "@vocab/contracts";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
-import { ProbeLinks, UntilUploadMoves } from "./words-address.tsx";
+import { ProbeLinks } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -31,6 +31,8 @@ interface UploadStep {
   status: number;
   body: unknown;
   apply?: (s: Server) => void;
+  /** The answer waits for this. */
+  held?: Promise<void>;
 }
 
 function makeClient() {
@@ -74,7 +76,7 @@ function server(start: Server, steps: UploadStep[]) {
       const step = queue.shift();
       if (step === undefined) return json({ message: "unexpected upload" }, 500);
       step.apply?.(s);
-      return json(step.body, step.status);
+      return (step.held ?? Promise.resolve()).then(() => json(step.body, step.status));
     }
     if (path.endsWith("/words")) {
       const page = Number(url.searchParams.get("page") ?? "1");
@@ -106,21 +108,22 @@ function server(start: Server, steps: UploadStep[]) {
 
 function Probe() {
   const location = useLocation();
-  return <output data-testid="search">{location.search}</output>;
+  return (
+    <>
+      <output data-testid="path">{location.pathname}</output>
+      <output data-testid="search">{location.search}</output>
+    </>
+  );
 }
 
-/**
- * Opens the Upload page. `wordsSearch` is the query with which `goToWords` opens Words. With `moved`,
- * the page has to be at its own address already.
- */
-function renderPage({ wordsSearch = "", moved = false } = {}) {
+/** Opens the Upload page. `wordsSearch` is the query with which `goToWords` opens Words. */
+function renderPage({ wordsSearch = "" } = {}) {
   render(
     <MemoryRouter initialEntries={[`/trajectories/${T1.id}/upload`]}>
       <Probe />
       <ProbeLinks id={T1.id} wordsSearch={wordsSearch} />
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
-        {!moved && <UntilUploadMoves />}
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -131,6 +134,16 @@ async function goToWords(pageText: string): Promise<void> {
   await userEvent.click(screen.getByRole("link", { name: "probe-words" }));
   expect(await screen.findByText(pageText)).toBeInTheDocument();
   await settle();
+}
+
+const SEE_THE_WORDS = { name: "See the words" };
+
+/** Follows "See the words", waits for the table to be on this page, and lets every request be sent. */
+async function seeTheWords(pageText: string): Promise<void> {
+  await userEvent.click(screen.getByRole("link", SEE_THE_WORDS));
+  expect(await screen.findByText(pageText)).toBeInTheDocument();
+  await settle();
+  expect(screen.getByTestId("path").textContent).toBe(`/trajectories/${T1.id}/words`);
 }
 
 /** Goes back to the Upload page, waits for these totals, and lets every request be sent. */
@@ -197,10 +210,14 @@ describe("Trajectory page upload refresh", () => {
     ]);
     renderPage();
     expect(await screen.findByText("0 books, 0 words, 0 lookups")).toBeInTheDocument();
+    expect(screen.queryByRole("link", SEE_THE_WORDS)).not.toBeInTheDocument();
     await upload();
     expect(await screen.findByText("4 books, 492 words, 550 lookups")).toBeInTheDocument();
+    expect(screen.queryByText("0 books, 0 words, 0 lookups")).not.toBeInTheDocument();
+    // The totals are read after the result is there, and do not take it away.
     expect(screen.getByText("Added 4 books, 492 words and 550 lookups.")).toBeInTheDocument();
-    await goToWords("Page 1 of 20");
+    expect(screen.getByRole("link", SEE_THE_WORDS)).toBeInTheDocument();
+    await seeTheWords("Page 1 of 20");
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.queryByText("No words yet. Upload a Kindle vocab.db first.")).not.toBeInTheDocument();
   });
@@ -216,7 +233,7 @@ describe("Trajectory page upload refresh", () => {
         },
       },
     ]);
-    renderPage({ moved: true });
+    renderPage();
     expect(await screen.findByText("4 books, 492 words, 550 lookups")).toBeInTheDocument();
     const heading = screen.getByRole("heading", { level: 1, name: T1.name });
     await upload();
@@ -225,6 +242,42 @@ describe("Trajectory page upload refresh", () => {
     // Reading the totals again neither takes the result away nor loads the page anew.
     expect(screen.getByText("Added 0 books, 148 words and 183 lookups.")).toBeInTheDocument();
     expect(heading).toBeInTheDocument();
+  });
+
+  it("Scenario: See the words opens Words with the new data", async () => {
+    const fetch = server({ books: 4, words: 640, lookups: 733 }, [
+      {
+        status: 200,
+        body: added(0, 10, 12),
+        apply: (s) => {
+          s.words = 650;
+          s.lookups = 745;
+        },
+      },
+    ]);
+    renderPage({ wordsSearch: "?book=b1&sort=az&page=2" });
+    await screen.findByText("4 books, 640 words, 733 lookups");
+    await goToWords("Page 2 of 26");
+    expect(shown()).toMatchObject({ search: "?book=b1&sort=az&page=2", book: "b1", sort: "az" });
+    await goToUpload("4 books, 640 words, 733 lookups");
+    await upload();
+    await screen.findByText("4 books, 650 words, 745 lookups");
+
+    const header = screen.getByRole("banner");
+    await seeTheWords("Page 1 of 26");
+    expect(shown()).toMatchObject({ totals: "4 books, 650 words, 745 lookups", book: "", sort: "last" });
+    const selected = (label: string) => screen.getByLabelText<HTMLSelectElement>(label).selectedOptions[0]?.textContent;
+    expect(selected("Book")).toBe("All books (650 words)");
+    expect(selected("Sort")).toBe("Last looked up");
+    expect(screen.getByRole("button", { name: "w650-p1-0" })).toBeInTheDocument();
+    // The words were asked for without the earlier book, sort and page.
+    const asked = fetch.mock.calls.map(([input]) => new URL(urlOf(input), API)).filter((url) => url.pathname.endsWith("/words"));
+    const query = asked.at(-1)?.searchParams;
+    expect(query?.get("book") ?? null).toBeNull();
+    expect(query?.get("sort") ?? "last").toBe("last");
+    expect(query?.get("page") ?? "1").toBe("1");
+    // The same app is still there: the page was not loaded anew.
+    expect(header).toBeInTheDocument();
   });
 
   it("Scenario: Upload that adds only lookups refreshes the page", async () => {
@@ -248,7 +301,7 @@ describe("Trajectory page upload refresh", () => {
     await upload();
     expect(await screen.findByText("4 books, 640 words, 734 lookups")).toBeInTheDocument();
     expect(screen.getByText("Added 0 books, 0 words and 1 lookups.")).toBeInTheDocument();
-    await goToWords("Page 1 of 26");
+    await seeTheWords("Page 1 of 26");
     expect(lookupsOfFirstWord()).toBe("95");
     expect(screen.getByText("4 books, 640 words, 734 lookups")).toBeInTheDocument();
   });
@@ -277,6 +330,8 @@ describe("Trajectory page upload refresh", () => {
     await upload();
     expect(await screen.findByText("Nothing new in this file.")).toBeInTheDocument();
     await settle();
+    expect(screen.getByText("Nothing new in this file.")).toBeInTheDocument();
+    expect(screen.getByRole("link", SEE_THE_WORDS)).toHaveAttribute("href", `/trajectories/${T1.id}/words`);
     expect(screen.getByText("4 books, 650 words, 743 lookups")).toBeInTheDocument();
     await goToWords("Page 2 of 26");
     expect(shown()).toEqual(before);
@@ -297,6 +352,7 @@ describe("Trajectory page upload refresh", () => {
     expect(await screen.findByText(message)).toBeInTheDocument();
     await settle();
     expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText("See the words")).not.toBeInTheDocument();
     expect(screen.getByText(totals)).toBeInTheDocument();
     expect(nonUploadCalls(fetch)).toBe(calls);
     const uploads = fetch.mock.calls.length - calls;
@@ -318,5 +374,56 @@ describe("Trajectory page upload refresh", () => {
 
   it("Scenario: Refused upload leaves the table unchanged (no usable answer)", async () => {
     expect(await expectRefused([{ status: 502, body: { oops: true } }], "The upload failed. Please try again.")).toBe(1);
+  });
+
+  it("Scenario: Refused upload leaves the table unchanged (after an accepted one)", async () => {
+    const message = "That is not a Kindle vocab.db";
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server({ books: 4, words: 640, lookups: 733 }, [
+      {
+        status: 200,
+        body: added(0, 10, 10),
+        apply: (s) => {
+          s.words = 650;
+          s.lookups = 743;
+        },
+      },
+      { status: 200, body: added(0, 0, 0), held },
+      { status: 400, body: { message } },
+    ]);
+    renderPage();
+    const totals = "4 books, 650 words, 743 lookups";
+    const accepted = "Added 0 books, 10 words and 10 lookups.";
+    const expectNoResult = (): void => {
+      expect(screen.queryByText("See the words")).not.toBeInTheDocument();
+      expect(screen.queryByText(accepted)).not.toBeInTheDocument();
+      expect(screen.queryByText("Nothing new in this file.")).not.toBeInTheDocument();
+    };
+    await upload();
+    await screen.findByText(totals);
+    expect(screen.getByText(accepted)).toBeInTheDocument();
+    expect(screen.getByRole("link", SEE_THE_WORDS)).toBeInTheDocument();
+
+    // Sending the same file again takes the result and the link away, until the answer is there.
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText("Uploading…")).toBeInTheDocument();
+    expectNoResult();
+    answer();
+    expect(await screen.findByText("Nothing new in this file.")).toBeInTheDocument();
+    expect(screen.getByRole("link", SEE_THE_WORDS)).toBeInTheDocument();
+
+    // So does choosing another file, and its refusal does not bring them back.
+    await userEvent.upload(screen.getByLabelText("Kindle vocab.db"), new File(["y"], "other.db"));
+    expectNoResult();
+    await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await settle();
+    expectNoResult();
+    expect(screen.getByText(totals)).toBeInTheDocument();
+    await goToWords("Page 1 of 26");
+    expect(screen.getByRole("button", { name: "w650-p1-0" })).toBeInTheDocument();
   });
 });

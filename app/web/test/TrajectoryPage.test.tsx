@@ -85,6 +85,7 @@ function routedFetch(opts: {
   detail: () => Promise<Response>;
   upload?: () => Promise<Response>;
   practiceSets?: typeof NO_PRACTICE_SETS;
+  words?: typeof wordPage;
 }) {
   const fetch = vi.fn<typeof globalThis.fetch>((input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -94,7 +95,7 @@ function routedFetch(opts: {
     if (path.endsWith("/uploads") && init?.method === "POST") {
       return (opts.upload ?? (() => json({ booksAdded: 0, wordsAdded: 0, lookupsAdded: 0, lookupsSkipped: 0 }, 200)))();
     }
-    if (path.endsWith("/words")) return json(wordPage, 200);
+    if (path.endsWith("/words")) return json(opts.words ?? wordPage, 200);
     if (path.endsWith("/translation-run")) return json({ run: null }, 200);
     if (path.endsWith("/practice-sets")) return json(opts.practiceSets ?? PRACTICE_SETS, 200);
     if (path === `/trajectories/${T1.id}`) return opts.detail();
@@ -177,6 +178,46 @@ describe("Trajectory page shell", () => {
       expect(screen.getByText("English → Hungarian"), address).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "All trajectories" }), address).toHaveAttribute("href", "/");
       expect(document.body.textContent, address).not.toContain("<<<");
+      close();
+    }
+  });
+
+  it("Scenario: Each page holds only its own content", async () => {
+    const words = { ...wordPage, words: wordPage.words.map((w) => ({ ...w, translated: true })), translatedCount: 12 };
+    routedFetch({ detail: () => json(detail(4, 640, 733), 200), words });
+    const button = (name: string) => () => screen.queryByRole("button", { name });
+    const content: Record<string, Record<string, () => HTMLElement | null>> = {
+      [page]: {
+        "the set": () => screen.queryByText("Evening"),
+        '"Practise"': button("Practise"),
+        'the "New set" heading': () => screen.queryByRole("heading", { name: "New set" }),
+        "the number of words": () => screen.queryByLabelText("Number of words"),
+        '"Create set"': button("Create set"),
+      },
+      [`${page}/words`]: {
+        "the book filter": () => screen.queryByRole("combobox", { name: "Book" }),
+        "the sort": () => screen.queryByRole("combobox", { name: "Sort" }),
+        '"Translate missing"': button("Translate missing"),
+        '"Translate all"': button("Translate all"),
+        '"Translate selected"': button("Translate selected"),
+        "the word table": () => screen.queryByRole("table"),
+        "a word": button("untenable"),
+      },
+      [`${page}/upload`]: {
+        "the file field": () => screen.queryByLabelText("Kindle vocab.db"),
+        '"Upload"': button("Upload"),
+      },
+    };
+    for (const address of PAGES) {
+      const close = renderAt(address);
+      await untilContentOf(address);
+      // The API answers for all three pages, so only the page itself keeps the others' content out.
+      await settle();
+      for (const [owner, parts] of Object.entries(content)) {
+        for (const [part, find] of Object.entries(parts)) {
+          expect(find() !== null, `${part} at ${address}`).toBe(owner === address);
+        }
+      }
       close();
     }
   });
