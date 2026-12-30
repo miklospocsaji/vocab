@@ -1,1 +1,14 @@
 /* The tabs to a trajectory's pages: in the header from 760px wide, and below that at the bottom of the screen. */
+.tabs { display: flex; gap: 26px; }
+.tabs a { display: grid; place-items: center; min-height: 44px; text-decoration: none; }
+.tabs a[aria-current] { font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
+
+/* Below the header's open menu, which has z-index 2, and clear of the phone's home indicator. */
+.tabs-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 1; gap: 0; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1.5px solid var(--line); background: var(--ground); }
+.tabs-bottom a { flex: 1; min-height: 56px; }
+/* Inside the tab: around it, the ring would be cut off by the edges of the screen. */
+.tabs-bottom a:focus-visible { outline-offset: -5px; }
+
+/* What is scrolled into view stops above the bar: its 57.5px, and room for a focus ring.
+   The end of the page has its own room for the bar, in TrajectoryLayout.css. */
+:root:has(.tabs-bottom) { scroll-padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }

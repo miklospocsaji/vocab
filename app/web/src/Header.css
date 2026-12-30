@@ -4,3 +4,7 @@
 .header-account { position: relative; }
 /* The shadow is made of --mark-ink, the token that is dark in both themes. */
 .header-menu { position: absolute; right: 0; top: 52px; width: 270px; max-width: calc(100vw - 40px); padding: 18px; display: grid; gap: 8px; background: var(--paper); color: var(--paper-ink); border-radius: var(--soft); box-shadow: 0 12px 34px color-mix(in srgb, var(--mark-ink) 33%, transparent); overflow-wrap: anywhere; }
+
+@media (min-width: 760px) {
+  .header { padding-block: 10px; }
+}

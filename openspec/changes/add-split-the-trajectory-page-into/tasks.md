@@ -28,7 +28,7 @@
   - `UploadPage` is here only today's `Upload` component with `reload` called after every accepted upload; 1.9 gives it its design. `TrajectoryPage` keeps the practice section and the empty message until 1.7.
   - Notes on tests: `Upload.test.tsx` and `TrajectoryUpload.test.tsx` move to `/upload`. An accepted upload that adds nothing now reads the details once more, so the check that no request follows it goes for that case and stays for a refused one. "No tabs" for an unknown trajectory is checked as no navigation named "Trajectory", and has to stay true in 1.5.
 
-- [ ] 1.5 Tabs to Practice, Words and Upload, in the header or at the bottom of a phone screen
+- [x] 1.5 Tabs to Practice, Words and Upload, in the header or at the bottom of a phone screen
   - Depends on: 1.2, 1.4
   - Scenarios: Tabs open the three pages; Current tab is marked; Tabs are in the header on a wide screen; Tabs are at the bottom of a phone screen; Bottom tabs cover no content; Other pages have no trajectory tabs; Following a tab with the keyboard closes the Account menu
   - Files: app/web/src/TrajectoryTabs.tsx, app/web/src/TrajectoryTabs.css, app/web/src/Header.tsx, app/web/src/Header.css, app/web/src/Frame.tsx, app/web/src/TrajectoryLayout.css

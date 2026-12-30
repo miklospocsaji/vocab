@@ -1,5 +1,11 @@
 /* What a trajectory's Practice, Words and Upload pages share. */
+/* Room for the tabs at the bottom of a phone screen (57.5px, TrajectoryTabs.css), besides the 56px of `.page`. */
+.trajectory { padding-bottom: calc(58px + 56px + env(safe-area-inset-bottom, 0px)); }
 .trajectory-back { display: inline-grid; align-items: center; justify-self: start; min-height: 44px; font-size: 15px; }
 .trajectory-slim { gap: 4px; }
 .trajectory-slim h1 { font-size: clamp(28px, 5vw, 40px); }
 .trajectory-lead { font: 400 26px/1.35 var(--read); }
+
+@media (min-width: 760px) {
+  .trajectory { padding-bottom: 56px; }
+}
