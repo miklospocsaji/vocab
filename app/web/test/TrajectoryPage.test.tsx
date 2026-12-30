@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,6 +53,14 @@ const wordPage = {
   page: 1,
 };
 
+const EVENING = {
+  id: "22222222-2222-4222-8222-222222222222",
+  name: "Evening",
+  wordCount: 10,
+  createdAt: Date.UTC(2026, 0, 2, 12, 0, 0),
+  unfinishedSessionId: null,
+};
+
 function makeClient() {
   return {
     getUser: vi.fn(() => Promise.resolve({ access_token: "tok-1", expired: false })),
@@ -78,6 +86,8 @@ function routedFetch(opts: { detail: () => Promise<Response>; upload?: () => Pro
       return (opts.upload ?? (() => json({ booksAdded: 0, wordsAdded: 0, lookupsAdded: 0, lookupsSkipped: 0 }, 200)))();
     }
     if (path.endsWith("/words")) return json(wordPage, 200);
+    if (path.endsWith("/translation-run")) return json({ run: null }, 200);
+    if (path.endsWith("/practice-sets")) return json({ sets: [EVENING], translatedWordCount: 12 }, 200);
     if (path === `/trajectories/${T1.id}`) return opts.detail();
     if (path.endsWith("/trajectories")) return json({ trajectories: [T1] }, 200);
     return json({ status: "ok", database: "ok", commit: "abc" }, 200);
@@ -86,14 +96,16 @@ function routedFetch(opts: { detail: () => Promise<Response>; upload?: () => Pro
   return fetch;
 }
 
-function renderAt(entry: string) {
-  render(
+/** Opens the app at this address; returns what closes it. */
+function renderAt(entry: string): () => void {
+  const { unmount } = render(
     <MemoryRouter initialEntries={[entry]}>
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
       </AuthProvider>
     </MemoryRouter>,
   );
+  return unmount;
 }
 
 const page = `/trajectories/${T1.id}`;
@@ -139,6 +151,32 @@ describe("Trajectory page shell", () => {
     renderAt(page);
     expect(await screen.findByText("No words yet. Upload a Kindle vocab.db first.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("Scenario: Old address with a book opens Practice", async () => {
+    /** Opens Practice, checks that it is there without the table, and returns its text. */
+    const practiceAt = async (address: string): Promise<string> => {
+      const fetch = routedFetch({ detail: () => json(detail(4, 640, 733), 200) });
+      const close = renderAt(address);
+      expect(await screen.findByText("4 books, 640 words, 733 lookups")).toBeInTheDocument();
+      expect(await screen.findByText("Evening")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Create set" })).toBeInTheDocument();
+      // Gives a table that should not be there the time to load.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Translate all" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      const requested = fetch.mock.calls.map(([input]) => (input instanceof Request ? input.url : String(input)));
+      expect(requested.filter((url) => url.includes("/words"))).toEqual([]);
+      const text = screen.getByRole("main").textContent;
+      close();
+      return text;
+    };
+    const old = await practiceAt(`${page}?book=b1&sort=az&page=2`);
+    expect(old).toBe(await practiceAt(page));
   });
 
   it("Scenario: Unknown trajectory page shows not found", async () => {

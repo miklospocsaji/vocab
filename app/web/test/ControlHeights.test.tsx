@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -106,6 +107,7 @@ function openApp(address: string): () => void {
     <MemoryRouter initialEntries={[address]}>
       <AuthProvider createClient={createClient}>
         <App />
+        <UntilWordsMoves />
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -159,21 +161,24 @@ afterEach(() => {
 // The test DOM has no layout: these tests check the computed styles that decide a control's height.
 describe("Control heights on a phone", () => {
   it("Scenario: Trajectory page controls are 44px high on a phone", async () => {
-    openApp(T1_PATH);
+    // Every part that the scenario names is there, with its controls: first the page with the upload and the sets.
+    const close = openApp(T1_PATH);
+    await screen.findByText("Evening");
+    expect(await screen.findByRole("link", { name: "<<<" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Kindle vocab.db")).toHaveAttribute("type", "file");
+    for (const name of ["Upload", "Create set", "Practise", "Delete"]) expect(button(name)).toBeInTheDocument();
+    expect(lowControls()).toEqual([]);
+    close();
+
+    // Then Words, with an opened word.
+    openApp(`${T1_PATH}/words`);
     await userEvent.click(await screen.findByRole("button", { name: "propulsion" }));
     await screen.findByText("The propulsion failed.");
-
-    // Every part of the page that the scenario names is there, with its controls.
-    await screen.findByText("Evening");
     expect(await screen.findByRole("button", { name: "Translate" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "<<<" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Kindle vocab.db")).toHaveAttribute("type", "file");
-    for (const name of ["Upload", "Create set", "Practise", "Delete", "Translate all", "Next"]) {
-      expect(button(name)).toBeInTheDocument();
-    }
+    for (const name of ["Translate all", "Next"]) expect(button(name)).toBeInTheDocument();
     expect(screen.getAllByRole("combobox")).toHaveLength(2);
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
-
     expect(lowControls()).toEqual([]);
   });
 

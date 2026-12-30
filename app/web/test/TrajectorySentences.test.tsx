@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -94,9 +95,10 @@ function routedFetch(lookups: (url: URL) => unknown) {
 
 function renderPage(search = "") {
   render(
-    <MemoryRouter initialEntries={[`/trajectories/${T1.id}${search}`]}>
+    <MemoryRouter initialEntries={[`/trajectories/${T1.id}/words${search}`]}>
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
+        <UntilWordsMoves />
       </AuthProvider>
     </MemoryRouter>,
   );

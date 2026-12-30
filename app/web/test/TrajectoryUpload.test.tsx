@@ -6,6 +6,7 @@ import { UPLOAD_MAX_BYTES } from "@vocab/contracts";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { ProbeLinks, UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -108,15 +109,32 @@ function Probe() {
   return <output data-testid="search">{location.search}</output>;
 }
 
-function renderPage(search = "") {
+/** Opens the page with the upload. `wordsSearch` is the query with which `goToWords` opens Words. */
+function renderPage(wordsSearch = "") {
   render(
-    <MemoryRouter initialEntries={[`/trajectories/${T1.id}${search}`]}>
+    <MemoryRouter initialEntries={[`/trajectories/${T1.id}`]}>
       <Probe />
+      <ProbeLinks id={T1.id} wordsSearch={wordsSearch} />
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
+        <UntilWordsMoves />
       </AuthProvider>
     </MemoryRouter>,
   );
+}
+
+/** Goes to Words, waits for its table to be on this page, and lets every request be sent. */
+async function goToWords(pageText: string): Promise<void> {
+  await userEvent.click(screen.getByRole("link", { name: "probe-words" }));
+  expect(await screen.findByText(pageText)).toBeInTheDocument();
+  await settle();
+}
+
+/** Goes back to the page with the upload, waits for these totals, and lets every request be sent. */
+async function goToUpload(totals: string): Promise<void> {
+  await userEvent.click(screen.getByRole("link", { name: "probe-trajectory" }));
+  expect(await screen.findByText(totals)).toBeInTheDocument();
+  await settle();
 }
 
 async function upload(file = new File(["x"], "vocab.db")): Promise<void> {
@@ -125,7 +143,7 @@ async function upload(file = new File(["x"], "vocab.db")): Promise<void> {
   await userEvent.click(screen.getByRole("button", { name: "Upload" }));
 }
 
-/** What an upload that adds nothing has to leave as it was: the address, totals, book filter, sort, table and page. */
+/** What an upload that adds nothing has to leave as it was on Words: the totals, book filter, sort, table and page. */
 const shown = () => ({
   search: screen.getByTestId("search").textContent,
   totals: screen.getByText(/^\d+ books, \d+ words, \d+ lookups$/).textContent,
@@ -178,9 +196,11 @@ describe("Trajectory page upload refresh", () => {
     expect(await screen.findByText("No words yet. Upload a Kindle vocab.db first.")).toBeInTheDocument();
     await upload();
     expect(await screen.findByText("4 books, 492 words, 550 lookups")).toBeInTheDocument();
-    expect(await screen.findByRole("table")).toBeInTheDocument();
     expect(screen.queryByText("No words yet. Upload a Kindle vocab.db first.")).not.toBeInTheDocument();
     expect(screen.getByText("Added 4 books, 492 words and 550 lookups.")).toBeInTheDocument();
+    await goToWords("Page 1 of 20");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByText("No words yet. Upload a Kindle vocab.db first.")).not.toBeInTheDocument();
   });
 
   it("Scenario: Later upload updates the totals", async () => {
@@ -200,37 +220,8 @@ describe("Trajectory page upload refresh", () => {
     expect(await screen.findByText("4 books, 640 words, 733 lookups")).toBeInTheDocument();
   });
 
-  it("Scenario: Upload keeps book and sort and returns to page 1", async () => {
-    const fetch = server({ books: 4, words: 640, lookups: 733 }, [
-      {
-        status: 200,
-        body: added(0, 60, 60),
-        apply: (s) => {
-          s.words = 700;
-          s.lookups = 793;
-        },
-      },
-    ]);
-    renderPage("?book=b1&sort=az&page=2");
-    await screen.findByText("Page 2 of 26");
-    await upload();
-    expect(await screen.findByText("Page 1 of 28")).toBeInTheDocument();
-    expect(screen.getByTestId("search").textContent).toContain("book=b1");
-    expect(screen.getByTestId("search").textContent).toContain("sort=az");
-    expect(screen.getByTestId("search").textContent).not.toContain("page=");
-    const last = fetch.mock.calls.map(([i]) => urlOf(i)).filter((u) => u.includes("/words")).pop() ?? "";
-    expect(last).toContain("book=b1");
-    expect(last).toContain("sort=az");
-    expect(last).not.toContain("page=2");
-    expect(screen.getByRole("button", { name: "w700-p1-0" })).toBeInTheDocument();
-    expect(await screen.findByRole("option", { name: "All books (700 words)" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Book")).toHaveValue("b1");
-    expect(screen.getByLabelText("Sort")).toHaveValue("az");
-    expect(screen.getByText("Added 0 books, 60 words and 60 lookups.")).toBeInTheDocument();
-  });
-
   it("Scenario: Upload that adds only lookups refreshes the page", async () => {
-    const fetch = server({ books: 4, words: 640, lookups: 733 }, [
+    server({ books: 4, words: 640, lookups: 733 }, [
       {
         status: 200,
         body: added(0, 0, 1),
@@ -239,24 +230,20 @@ describe("Trajectory page upload refresh", () => {
         },
       },
     ]);
-    renderPage("?book=b1&sort=lookups&page=2");
-    await screen.findByText("Page 2 of 26");
+    renderPage();
+    const lookupsOfFirstWord = () =>
+      screen.getByRole("button", { name: "w640-p1-0" }).closest("tr")?.querySelectorAll("td")[1]?.textContent;
+    await screen.findByText("4 books, 640 words, 733 lookups");
+    await goToWords("Page 1 of 26");
+    expect(lookupsOfFirstWord()).toBe("94");
+
+    await goToUpload("4 books, 640 words, 733 lookups");
     await upload();
     expect(await screen.findByText("4 books, 640 words, 734 lookups")).toBeInTheDocument();
-    expect(await screen.findByText("Page 1 of 26")).toBeInTheDocument();
-    expect(screen.getByTestId("search").textContent).toContain("book=b1");
-    expect(screen.getByTestId("search").textContent).toContain("sort=lookups");
-    expect(screen.getByTestId("search").textContent).not.toContain("page=");
-    const last = fetch.mock.calls.map(([i]) => urlOf(i)).filter((u) => u.includes("/words")).pop() ?? "";
-    expect(last).toContain("book=b1");
-    expect(last).toContain("sort=lookups");
-    expect(last).not.toContain("page=2");
-    // The first word's lookups were 94 before the upload.
-    expect(await screen.findByRole("cell", { name: "95" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "w640-p1-0" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Book")).toHaveValue("b1");
-    expect(screen.getByLabelText("Sort")).toHaveValue("lookups");
     expect(screen.getByText("Added 0 books, 0 words and 1 lookups.")).toBeInTheDocument();
+    await goToWords("Page 1 of 26");
+    expect(lookupsOfFirstWord()).toBe("95");
+    expect(screen.getByText("4 books, 640 words, 734 lookups")).toBeInTheDocument();
   });
 
   it("Scenario: Upload that adds nothing leaves the table unchanged", async () => {
@@ -271,40 +258,46 @@ describe("Trajectory page upload refresh", () => {
       },
       { status: 200, body: added(0, 0, 0) },
     ]);
-    renderPage();
+    renderPage("?page=2");
     await screen.findByText("4 books, 640 words, 733 lookups");
-    // A first upload that adds something refreshes the page; then the user moves to page 2.
+    // A first upload that adds something changes the totals; then the user looks at page 2 of the words.
     await upload();
     await screen.findByText("4 books, 650 words, 743 lookups");
-    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
-    await screen.findByText("Page 2 of 26");
+    await goToWords("Page 2 of 26");
     const before = shown();
     expect(before.search).toContain("page=2");
+    await goToUpload("4 books, 650 words, 743 lookups");
     const calls = nonUploadCalls(fetch);
     await upload();
     expect(await screen.findByText("Nothing new in this file.")).toBeInTheDocument();
     await settle();
-    expect(shown()).toEqual(before);
+    expect(screen.getByText("4 books, 650 words, 743 lookups")).toBeInTheDocument();
     expect(nonUploadCalls(fetch)).toBe(calls);
+    await goToWords("Page 2 of 26");
+    expect(shown()).toEqual(before);
   });
 
-  /** Uploads on page 2 of a book, and expects this error and an otherwise unchanged page; returns the uploads sent. */
+  /** Uploads after a look at page 2 of a book, and expects this error, the same totals and the same words; returns the uploads sent. */
   async function expectRefused(steps: UploadStep[], message: string, file?: File): Promise<number> {
     const fetch = server({ books: 4, words: 640, lookups: 733 }, steps);
     renderPage("?book=b1&sort=az&page=2");
-    await screen.findByText("Page 2 of 26");
-    // The page's own requests are all sent before they are counted.
-    await settle();
+    const totals = "4 books, 640 words, 733 lookups";
+    await screen.findByText(totals);
+    await goToWords("Page 2 of 26");
     const before = shown();
-    expect(before).toMatchObject({ totals: "4 books, 640 words, 733 lookups", book: "b1", sort: "az" });
+    expect(before).toMatchObject({ totals, book: "b1", sort: "az" });
+    await goToUpload(totals);
     const calls = nonUploadCalls(fetch);
     await upload(file);
     expect(await screen.findByText(message)).toBeInTheDocument();
     await settle();
     expect(screen.getByText(message)).toBeInTheDocument();
-    expect(shown()).toEqual(before);
+    expect(screen.getByText(totals)).toBeInTheDocument();
     expect(nonUploadCalls(fetch)).toBe(calls);
-    return fetch.mock.calls.length - calls;
+    const uploads = fetch.mock.calls.length - calls;
+    await goToWords("Page 2 of 26");
+    expect(shown()).toEqual(before);
+    return uploads;
   }
 
   it("Scenario: Refused upload leaves the table unchanged (API)", async () => {

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { ProbeLinks, UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -182,6 +183,8 @@ async function openPage(): Promise<() => void> {
     <MemoryRouter initialEntries={[`/trajectories/${T1.id}`]}>
       <AuthProvider createClient={createClient}>
         <App />
+        <UntilWordsMoves />
+        <ProbeLinks id={T1.id} />
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -193,6 +196,9 @@ const user = userEvent.setup({ delay: null });
 
 const NOTHING_TO_CHOOSE = "Translate some words first.";
 const button = (name: string): HTMLElement => screen.getByRole("button", { name });
+/** Go to the page with the table, and back to the one with the form, without a page reload. */
+const goToWords = (): Promise<void> => user.click(screen.getByRole("link", { name: "probe-words" }));
+const goToForm = (): Promise<void> => user.click(screen.getByRole("link", { name: "probe-trajectory" }));
 const numberField = (): HTMLElement => screen.getByRole("spinbutton", { name: /^Number of words/ });
 const nameField = (): HTMLElement => screen.getByRole("textbox", { name: /^Name/ });
 const formControls = (): HTMLElement[] => [numberField(), nameField(), button("Create set")];
@@ -260,10 +266,12 @@ describe("The form of the Practice section", () => {
     await openPage();
     expect(await screen.findByText("412 translated words")).toBeInTheDocument();
 
+    await goToWords();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Book" }), "b1");
-    // The page now shows the words of the book, all of them translated.
+    // Words now shows the words of the book, all of them translated.
     expect(await screen.findByText("3 of 3 words translated")).toBeInTheDocument();
-    expect(screen.getByText("412 translated words")).toBeInTheDocument();
+    await goToForm();
+    expect(await screen.findByText("412 translated words")).toBeInTheDocument();
     expect(screen.queryByText("3 translated words")).not.toBeInTheDocument();
     expectFormEnabled();
   });
@@ -272,9 +280,9 @@ describe("The form of the Practice section", () => {
     const server = holding(4, 0);
     serve(server);
     const close = await openPage();
-    const heading = screen.getByRole("heading", { name: T1.name });
     expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
 
+    await goToWords();
     await user.click(await screen.findByRole("button", { name: "Translate missing" }));
     await user.click(await screen.findByRole("button", { name: "Start" }));
     await screen.findByText("Translating: 0 of 4, 0 failed");
@@ -284,18 +292,20 @@ describe("The form of the Practice section", () => {
       await vi.advanceTimersByTimeAsync(TRANSLATION_RUN_POLL_MS);
     });
     await screen.findByText("4 translated, 0 failed");
+    await goToForm();
     expect(await screen.findByText("4 translated words")).toBeInTheDocument();
     expectFormEnabled();
-    // The page was not loaded anew: its heading is still the same element.
-    expect(heading).toBeInTheDocument();
     close();
 
-    // The first translation of a single word, made in its open row, counts at once too.
+    // The first translation of a single word, made in its open row, counts too.
     serve(holding(4, 0));
     await openPage();
     expect(await screen.findByText(NOTHING_TO_CHOOSE)).toBeInTheDocument();
+    await goToWords();
     await user.click(await screen.findByRole("button", { name: "word0" }));
     await user.click(await screen.findByRole("button", { name: "Translate" }));
+    await screen.findByText("1. noun jelentes");
+    await goToForm();
     expect(await screen.findByText("1 translated word")).toBeInTheDocument();
     expectFormEnabled();
   });

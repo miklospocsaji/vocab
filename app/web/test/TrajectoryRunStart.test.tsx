@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -113,8 +114,11 @@ const starts = (fetch: ReturnType<typeof routedFetch>) =>
 
 const RUN_URL = `${API}/trajectories/${T1.id}/translation-run`;
 
-/** Opens the trajectory's page and waits for its table; returns what closes the page. */
-async function openPage(search = ""): Promise<() => void> {
+/**
+ * Opens the trajectory's Words page and waits for its table; returns what closes the page. With
+ * `wordsMoved`, only a page at the address of Words will do.
+ */
+async function openPage(search = "", { wordsMoved = false } = {}): Promise<() => void> {
   const createClient = (() =>
     ({
       getUser: vi.fn(() => Promise.resolve({ access_token: "tok-1", expired: false })),
@@ -126,9 +130,10 @@ async function openPage(search = ""): Promise<() => void> {
       events: { addSilentRenewError: vi.fn(() => () => undefined) },
     }) as unknown as AuthClient) satisfies CreateAuthClient;
   const { unmount } = render(
-    <MemoryRouter initialEntries={[`/trajectories/${T1.id}${search}`]}>
+    <MemoryRouter initialEntries={[`/trajectories/${T1.id}/words${search}`]}>
       <AuthProvider createClient={createClient}>
         <App />
+        {!wordsMoved && <UntilWordsMoves />}
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -332,7 +337,7 @@ describe("Starting a translation run", () => {
     ];
     for (const refusal of refusals) {
       const fetch = routedFetch(fourWords(1), refusal);
-      const close = await openPage();
+      const close = await openPage("", { wordsMoved: true });
       await press("Translate missing");
       expect(screen.queryByText(refusal.message)).not.toBeInTheDocument();
       await press("Start");

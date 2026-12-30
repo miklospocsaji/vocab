@@ -1,11 +1,13 @@
 import { TRANSLATION_RUN_POLL_MS, WORDS_PAGE_SIZE, type TranslationRun } from "@vocab/contracts";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { ProbeLinks, UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -131,8 +133,11 @@ function serve(server: Server): { runReads: number[] } {
   return { runReads };
 }
 
-/** Opens the trajectory's page and waits for its table; returns what closes the page. */
-async function openPage(): Promise<() => void> {
+/**
+ * Opens the trajectory's Words page and waits for its table; returns what closes the page. `probes`
+ * are shown beside the app.
+ */
+async function openPage(probes?: ReactNode): Promise<() => void> {
   const createClient = (() =>
     ({
       getUser: vi.fn(() => Promise.resolve({ access_token: "tok-1", expired: false })),
@@ -144,9 +149,10 @@ async function openPage(): Promise<() => void> {
       events: { addSilentRenewError: vi.fn(() => () => undefined) },
     }) as unknown as AuthClient) satisfies CreateAuthClient;
   const { unmount } = render(
-    <MemoryRouter initialEntries={[`/trajectories/${T1.id}`]}>
+    <MemoryRouter initialEntries={[`/trajectories/${T1.id}/words`]}>
       <AuthProvider createClient={createClient}>
         <App />
+        {probes}
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -168,7 +174,7 @@ const pass = (ms: number): Promise<void> =>
   });
 
 const upload = async (): Promise<void> => {
-  await user.upload(screen.getByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
+  await user.upload(await screen.findByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
   await user.click(button("Upload"));
 };
 
@@ -223,13 +229,13 @@ describe("Progress and result of a translation run", () => {
     await openPage();
     await screen.findByText("Translating: 120 of 640, 2 failed");
 
-    // Browsing and uploading meanwhile load the page's words again, but do not bring a request forward.
+    // Browsing meanwhile loads the page's words again, but does not bring a request forward.
     await pass(1000);
     await user.click(button("Next"));
     await screen.findByText("Page 2 of 26");
     await pass(3000);
-    await upload();
-    await screen.findByText("118 of 641 words translated");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Book" }), "b1");
+    await screen.findByText("0 of 3 words translated");
     await pass(5000);
 
     expect(screen.getByText("Translating: 120 of 640, 2 failed")).toBeInTheDocument();
@@ -240,7 +246,12 @@ describe("Progress and result of a translation run", () => {
 
   it("Scenario: Actions are disabled while a run runs", async () => {
     serve({ total: 30, translatedFrom: 28, run: { ...RUN, total: 30, translated: 2, failed: 1 } });
-    await openPage();
+    await openPage(
+      <>
+        <UntilWordsMoves />
+        <ProbeLinks id={T1.id} />
+      </>,
+    );
     await screen.findByText("Translating: 3 of 30, 1 failed");
     const expectActionsDisabled = (): void => {
       for (const name of ACTIONS) expect(button(name)).toBeDisabled();
@@ -261,9 +272,15 @@ describe("Progress and result of a translation run", () => {
     expect(rowOf("word1").nextElementSibling).toBe(rowOf("word10"));
     expectActionsDisabled();
 
+    // The upload is on another page than the actions.
+    await user.click(screen.getByRole("link", { name: "probe-trajectory" }));
     await upload();
     await screen.findByText("Added 0 books, 1 words and 1 lookups.");
+    await user.click(screen.getByRole("link", { name: "probe-words" }));
     await screen.findByText("2 of 31 words translated");
+    await screen.findByText("Translating: 3 of 30, 1 failed");
+    await user.click(checkbox("word0"));
+    expect(checkbox("word0")).toBeChecked();
     expectActionsDisabled();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Book" }), "b1");

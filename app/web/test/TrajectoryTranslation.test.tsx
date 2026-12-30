@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { UntilWordsMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -106,9 +107,10 @@ async function open(word: string, tr: unknown) {
       events: { addSilentRenewError: vi.fn(() => () => undefined) },
     }) as unknown as AuthClient) satisfies CreateAuthClient;
   render(
-    <MemoryRouter initialEntries={[`/trajectories/${T1.id}`]}>
+    <MemoryRouter initialEntries={[`/trajectories/${T1.id}/words`]}>
       <AuthProvider createClient={createClient}>
         <App />
+        <UntilWordsMoves />
       </AuthProvider>
     </MemoryRouter>,
   );
