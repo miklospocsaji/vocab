@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { resetViewport, setPhone, setViewport } from "./viewport.ts";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -150,9 +151,17 @@ async function openMenu(email = EMAIL) {
   expect(account()).toHaveAttribute("aria-expanded", "true");
 }
 
+/** Moves the focus with the Tab key until it is on this element, which has to be a few steps away at most. */
+async function tabUntil(target: HTMLElement, shift: boolean) {
+  for (let step = 0; step < 5 && document.activeElement !== target; step += 1) await userEvent.tab({ shift });
+  expect(target).toHaveFocus();
+}
+const tabBackTo = (target: HTMLElement) => tabUntil(target, true);
+const tabOnTo = (target: HTMLElement) => tabUntil(target, false);
+
 /** Puts the stylesheets of the built page into the document, in the order of `main.tsx`. */
 function applyStyles() {
-  for (const file of ["design.css", "Header.css"]) {
+  for (const file of ["design.css", "Header.css", "TrajectoryTabs.css"]) {
     const style = document.createElement("style");
     style.dataset["test"] = file;
     style.textContent = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
@@ -175,6 +184,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const style of document.head.querySelectorAll("style[data-test]")) style.remove();
+  resetViewport();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -292,10 +302,9 @@ describe("Account menu", () => {
     openApp(T1_PATH);
     await pageTitle(T1.name);
     await openMenu();
-    // The app's name is right before "Account", which has the focus after the press.
-    await userEvent.tab({ shift: true });
+    // The app's name comes before "Account", which has the focus after the press.
     const appName = screen.getByRole("link", { name: "Kindle Vocab" });
-    expect(appName).toHaveFocus();
+    await tabBackTo(appName);
     // Moving the focus alone leaves the menu open: it is the change of page that closes it.
     expect(screen.getByText(EMAIL)).toBeInTheDocument();
 
@@ -308,6 +317,36 @@ describe("Account menu", () => {
     // The menu still opens on the new page.
     await openMenu();
   });
+
+  for (const [title, width, height] of [
+    ["Scenario: Following a tab with the keyboard closes the Account menu", 1280, 800],
+    ["Scenario: Following a tab with the keyboard closes the Account menu (phone)", 390, 844],
+  ] as const) {
+    it(title, async () => {
+      setViewport(width, height);
+      serve();
+      openApp(T1_PATH);
+      await pageTitle(T1.name);
+      await openMenu();
+      const words = within(screen.getByRole("navigation", { name: "Trajectory" })).getByRole("link", { name: "Words" });
+      // In the header the tabs come before "Account", at the bottom of a phone screen after the menu.
+      if (width >= 760) await tabBackTo(words);
+      else await tabOnTo(words);
+      // Moving the focus alone leaves the menu open: it is the change of page that closes it.
+      expect(screen.getByText(EMAIL)).toBeInTheDocument();
+
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => {
+        expect(words).toHaveAttribute("aria-current", "page");
+      });
+      expect(await screen.findByText("No words yet. Upload a Kindle vocab.db first.")).toBeInTheDocument();
+      // The form is on Practice alone.
+      expect(screen.queryByRole("button", { name: "Create set" })).not.toBeInTheDocument();
+      expectMenuClosed();
+      // The header stays, and with it the focus on the tab that was followed.
+      expect(words).toHaveFocus();
+    });
+  }
 
   it("Scenario: Browser's Back closes the Account menu", async () => {
     serve();
@@ -327,8 +366,7 @@ describe("Account menu", () => {
 describe("Header on a phone", () => {
   // The test DOM has no layout: this checks the header's computed styles, with its real stylesheets.
   it("Scenario: Header fits a phone", async () => {
-    vi.stubGlobal("innerWidth", 390);
-    vi.stubGlobal("innerHeight", 844);
+    setPhone();
     const email = `${"m".repeat(48)}@example.com`;
     expect(email).toHaveLength(60);
     for (const [address, title] of [

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { resetViewport, setPhone } from "./viewport.ts";
 import { UntilUploadMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
@@ -132,8 +133,7 @@ function lowControls(): string[] {
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
-  vi.stubGlobal("innerWidth", 390);
-  vi.stubGlobal("innerHeight", 844);
+  setPhone();
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof globalThis.fetch>((input, init) => {
@@ -144,7 +144,7 @@ beforeEach(() => {
     }),
   );
   // Vitest leaves imported CSS empty, so the stylesheets go in here, in the order of `main.tsx`.
-  for (const file of ["design.css", "Header.css", "TrajectoryLayout.css"]) {
+  for (const file of ["design.css", "Header.css", "TrajectoryTabs.css", "TrajectoryLayout.css"]) {
     const style = document.createElement("style");
     style.dataset["test"] = file;
     style.textContent = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
@@ -154,6 +154,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const style of document.head.querySelectorAll("style[data-test]")) style.remove();
+  resetViewport();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
