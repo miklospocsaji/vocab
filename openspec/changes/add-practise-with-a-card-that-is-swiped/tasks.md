@@ -14,7 +14,7 @@
   - Tests: app/web/test/PracticePage.test.tsx, app/web/test/PracticeAnswers.test.tsx
   - Notes: one `<mark>`, at the first place where the word stands whole, ignoring case; letters with accents are letters, and characters of the word that mean something in a regular expression are taken as they are. Whether the hint was used is fixed together with the time, at "I know" or "I don't know", apart from whether the sentence is on the card. "Show the sentence" is disabled while saving, like the other buttons.
 
-- [ ] 1.3 Books of the word with the answer
+- [x] 1.3 Books of the word with the answer
   - Depends on: 1.2
   - Scenarios: Book is named once; Several books are named by their newest lookup; Book's subtitle is left out; Books are hidden while the word is asked; Books that can't be loaded are left out; Slow books don't hold up practising; Books that arrive late join the shown answer; Practice page fits a phone
   - Files: app/web/src/PracticePage.tsx, app/web/src/PracticeCard.tsx, app/web/src/PracticePage.css

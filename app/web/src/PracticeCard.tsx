@@ -23,12 +23,14 @@ type Save =
 type End = "idle" | "ending" | "failed";
 
 /**
- * Rendered with the word's id as key, so each word starts afresh. `index` is the word's place in the
- * session of `total` words, from 0. `send` and `end` resolve to undefined when they failed; `onDone`
+ * Rendered with the word's id as key, so each word starts afresh. `books` are the names to show with
+ * the answer, empty while there are none to show. `index` is the word's place in the session of
+ * `total` words, from 0. `send` and `end` resolve to undefined when they failed; `onDone`
  * moves on from the word, and `onEnded` from the session.
  */
 export function PracticeCard({
   word,
+  books,
   index,
   total,
   send,
@@ -37,6 +39,7 @@ export function PracticeCard({
   onEnded,
 }: {
   word: PracticeSessionWord;
+  books: readonly string[];
   index: number;
   total: number;
   send: (answer: AnswerPracticeWordRequest) => Promise<AnswerPracticeWordResponse | undefined>;
@@ -133,6 +136,7 @@ export function PracticeCard({
                 <MarkedSentence sentence={word.sentence} word={word.word} />
               </p>
             )}
+            {phase !== "asking" && books.length > 0 && <p className="quiet">{`In ${books.join(" and ")}`}</p>}
           </div>
         </article>
       </div>

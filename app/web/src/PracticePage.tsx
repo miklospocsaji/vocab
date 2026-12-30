@@ -6,11 +6,12 @@ import {
   type PracticeSession,
   type PracticeSessionState,
   type PracticeSessionWord,
+  type WordLookup,
 } from "@vocab/contracts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
-import { answerPracticeWord, endPracticeSession, getPracticeSession } from "./api.ts";
+import { answerPracticeWord, endPracticeSession, getPracticeSession, listWordLookups } from "./api.ts";
 import { PracticeCard } from "./PracticeCard.tsx";
 import "./PracticePage.css";
 
@@ -30,6 +31,12 @@ function nextWordIndex(words: readonly PracticeSessionWord[]): number {
 /** The session with a stored answer and the state that the API gave with it. */
 function withAnswer(session: PracticeSession, { answer, session: state }: AnswerPracticeWordResponse): PracticeSession {
   return { ...session, ...state, words: session.words.map((w) => (w.wordId === answer.wordId ? { ...w, answer } : w)) };
+}
+
+/** The books of a word's lookups in their order, each named once, without its subtitle; one without a title is left out. */
+function bookNames(lookups: readonly WordLookup[]): string[] {
+  const names = lookups.map((l) => l.bookTitle?.split(": ")[0] ?? "");
+  return [...new Set(names)].filter((name) => name !== "");
 }
 
 /** The result of an ended session, from the API's counts, and the way back to the trajectory. */
@@ -57,6 +64,14 @@ export function PracticePage(): ReactNode {
   const auth = useAuth();
   const { id = "", sessionId = "" } = useParams();
   const [state, setState] = useState<State>({ kind: "loading" });
+  /** The books of the word they were loaded for, which can be the word before the one shown. */
+  const [loadedBooks, setLoadedBooks] = useState<{ wordId: string; names: string[] } | undefined>(undefined);
+
+  const session = state.kind === "ok" ? state.session : undefined;
+  const index = session === undefined ? -1 : nextWordIndex(session.words);
+  // Undefined once the session has ended or no word is left: then the page shows the result.
+  const word = session?.endedAt === null ? session.words[index] : undefined;
+  const wordId = word?.wordId;
 
   useEffect(() => {
     const flag = { cancelled: false };
@@ -75,6 +90,23 @@ export function PracticePage(): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sessionId]);
 
+  // Asks for the shown word's books. A failure is not told: the card then has no line of books.
+  useEffect(() => {
+    if (wordId === undefined) return;
+    const flag = { cancelled: false };
+    void (async () => {
+      const token = await auth.getAccessToken();
+      if (token === null) return;
+      const result = await listWordLookups(token, id, wordId);
+      if (flag.cancelled || !result.ok) return;
+      setLoadedBooks({ wordId, names: bookNames(result.value.lookups) });
+    })();
+    return () => {
+      flag.cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, wordId]);
+
   const send = async (answer: AnswerPracticeWordRequest): Promise<AnswerPracticeWordResponse | undefined> => {
     const token = await auth.getAccessToken();
     const result = token === null ? undefined : await answerPracticeWord(token, id, sessionId, answer);
@@ -87,10 +119,6 @@ export function PracticePage(): ReactNode {
     return result?.ok === true ? result.value : undefined;
   };
 
-  const session = state.kind === "ok" ? state.session : undefined;
-  const index = session === undefined ? -1 : nextWordIndex(session.words);
-  // Undefined once the session has ended or no word is left: then the page shows the result.
-  const word = session?.endedAt === null ? session.words[index] : undefined;
   return (
     <main className={word === undefined ? "page practice" : "practice practice-session"}>
       {state.kind === "loading" && <p>Loading…</p>}
@@ -104,6 +132,7 @@ export function PracticePage(): ReactNode {
         <PracticeCard
           key={word.wordId}
           word={word}
+          books={loadedBooks?.wordId === word.wordId ? loadedBooks.names : []}
           index={index}
           total={session.words.length}
           send={send}
