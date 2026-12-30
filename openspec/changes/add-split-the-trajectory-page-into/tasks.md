@@ -12,7 +12,7 @@
   - Tests: app/web/test/Header.test.tsx
   - Notes: compares `useLocation().key` with the previous one during render, with no `key` on the menu. Only the two new "closes" scenarios need code.
 
-- [ ] 1.3 Words at its own address, moved out of the trajectory page
+- [x] 1.3 Words at its own address, moved out of the trajectory page
   - Scenarios: Old address with a book opens Practice; Progress is shown while a run runs; Progress updates without a reload; Progress is requested at most every three seconds; Result is shown when the run ends; Result is shown after a reload; Refused start shows the API's message; Run controls fit a phone
   - Files: app/web/src/WordsPage.tsx, app/web/src/TrajectoryPage.tsx, app/web/src/App.tsx
   - Tests: app/web/test/TrajectoryPage.test.tsx, app/web/test/TrajectoryRunProgress.test.tsx, app/web/test/TrajectoryRunStart.test.tsx, app/web/test/TrajectoryRunSelection.test.tsx, app/web/test/TrajectoryFilters.test.tsx, app/web/test/TrajectoryTable.test.tsx, app/web/test/TrajectorySentences.test.tsx, app/web/test/TrajectoryTranslate.test.tsx, app/web/test/TrajectoryTranslation.test.tsx, app/web/test/TranslateAgain.test.tsx, app/web/test/TrajectoryUpload.test.tsx, app/web/test/PracticeSectionForm.test.tsx, app/web/test/ControlHeights.test.tsx
