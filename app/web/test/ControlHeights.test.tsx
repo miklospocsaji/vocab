@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
-import { UntilWordsMoves } from "./words-address.tsx";
+import { UntilUploadMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -107,7 +107,7 @@ function openApp(address: string): () => void {
     <MemoryRouter initialEntries={[address]}>
       <AuthProvider createClient={createClient}>
         <App />
-        <UntilWordsMoves />
+        <UntilUploadMoves />
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -144,7 +144,7 @@ beforeEach(() => {
     }),
   );
   // Vitest leaves imported CSS empty, so the stylesheets go in here, in the order of `main.tsx`.
-  for (const file of ["design.css", "Header.css"]) {
+  for (const file of ["design.css", "Header.css", "TrajectoryLayout.css"]) {
     const style = document.createElement("style");
     style.dataset["test"] = file;
     style.textContent = readFileSync(join(import.meta.dirname, "../src", file), "utf8");
@@ -161,21 +161,30 @@ afterEach(() => {
 // The test DOM has no layout: these tests check the computed styles that decide a control's height.
 describe("Control heights on a phone", () => {
   it("Scenario: Trajectory page controls are 44px high on a phone", async () => {
-    // Every part that the scenario names is there, with its controls: first the page with the upload and the sets.
-    const close = openApp(T1_PATH);
+    // Until the shared heading is there, the link to the list is still "<<<".
+    const backLink = { name: /^(All trajectories|<<<)$/ };
+    // Every part that the scenario names is there, with its controls: first Practice with a set.
+    const closePractice = openApp(T1_PATH);
     await screen.findByText("Evening");
-    expect(await screen.findByRole("link", { name: "<<<" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Kindle vocab.db")).toHaveAttribute("type", "file");
-    for (const name of ["Upload", "Create set", "Practise", "Delete"]) expect(button(name)).toBeInTheDocument();
+    expect(await screen.findByRole("link", backLink)).toBeInTheDocument();
+    for (const name of ["Create set", "Practise", "Delete"]) expect(button(name)).toBeInTheDocument();
     expect(lowControls()).toEqual([]);
-    close();
+    closePractice();
+
+    // Then Upload.
+    const closeUpload = openApp(`${T1_PATH}/upload`);
+    expect(await screen.findByLabelText("Kindle vocab.db")).toHaveAttribute("type", "file");
+    expect(screen.getByRole("link", backLink)).toBeInTheDocument();
+    expect(button("Upload")).toBeInTheDocument();
+    expect(lowControls()).toEqual([]);
+    closeUpload();
 
     // Then Words, with an opened word.
     openApp(`${T1_PATH}/words`);
     await userEvent.click(await screen.findByRole("button", { name: "propulsion" }));
     await screen.findByText("The propulsion failed.");
     expect(await screen.findByRole("button", { name: "Translate" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "<<<" })).toBeInTheDocument();
+    expect(screen.getByRole("link", backLink)).toBeInTheDocument();
     for (const name of ["Translate all", "Next"]) expect(button(name)).toBeInTheDocument();
     expect(screen.getAllByRole("combobox")).toHaveLength(2);
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);

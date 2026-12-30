@@ -182,14 +182,22 @@ afterEach(() => {
 describe("Header", () => {
   it("Scenario: Header is on the list and on a trajectory's page", async () => {
     serve();
-    openApp();
+    const list = openApp();
     await pageTitle("Trajectories");
     expectHeader();
     await userEvent.click(await screen.findByRole("link", { name: T1.name }));
     await pageTitle(T1.name);
     expectHeader();
-    // The app's name is no heading: the page's own title is the only one of its level.
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    list.unmount();
+
+    for (const address of [T1_PATH, `${T1_PATH}/words`, `${T1_PATH}/upload`]) {
+      const view = openApp(address);
+      await pageTitle(T1.name);
+      expectHeader();
+      // The app's name is no heading: the page's own title is the only one of its level.
+      expect(screen.getAllByRole("heading", { level: 1 }), address).toHaveLength(1);
+      view.unmount();
+    }
   });
 
   it("Scenario: App name links to the list", async () => {

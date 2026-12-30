@@ -6,6 +6,7 @@ import { UPLOAD_MAX_BYTES } from "@vocab/contracts";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
+import { UntilUploadMoves } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -59,12 +60,13 @@ function routedFetch(upload: () => Promise<Response>) {
 const uploadCalls = (fetch: ReturnType<typeof routedFetch>) =>
   fetch.mock.calls.filter(([input, init]) => init?.method === "POST" && typeof input === "string" && input.endsWith("/uploads"));
 
-/** Opens the trajectory's page and waits for its upload; returns the page's `main`. */
+/** Opens the trajectory's Upload page and waits for its upload; returns the page's `main`. */
 async function openPage(): Promise<HTMLElement> {
   render(
-    <MemoryRouter initialEntries={[T1_PATH]}>
+    <MemoryRouter initialEntries={[`${T1_PATH}/upload`]}>
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
+        <UntilUploadMoves />
       </AuthProvider>
     </MemoryRouter>,
   );

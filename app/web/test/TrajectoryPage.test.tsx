@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import type { ReactNode } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
@@ -21,8 +22,8 @@ const T1 = {
   createdAt: "2026-01-01T10:00:00.000Z",
 };
 
-const detail = (books: number, words: number, lookups: number) => ({
-  trajectory: T1,
+const detail = (books: number, words: number, lookups: number, name = T1.name) => ({
+  trajectory: { ...T1, name },
   bookCount: books,
   wordCount: words,
   lookupCount: lookups,
@@ -96,6 +97,11 @@ function routedFetch(opts: { detail: () => Promise<Response>; upload?: () => Pro
   return fetch;
 }
 
+/** Shows the router's current address, which a `MemoryRouter` keeps to itself. */
+function Address(): ReactNode {
+  return <span data-testid="address">{useLocation().pathname}</span>;
+}
+
 /** Opens the app at this address; returns what closes it. */
 function renderAt(entry: string): () => void {
   const { unmount } = render(
@@ -103,12 +109,29 @@ function renderAt(entry: string): () => void {
       <AuthProvider createClient={(() => makeClient() as unknown as AuthClient) satisfies CreateAuthClient}>
         <App />
       </AuthProvider>
+      <Address />
     </MemoryRouter>,
   );
   return unmount;
 }
 
 const page = `/trajectories/${T1.id}`;
+/** The addresses of the trajectory's Practice, Words and Upload pages. */
+const PAGES = [page, `${page}/words`, `${page}/upload`];
+const TOTALS = "4 books, 640 words, 733 lookups";
+
+/** Waits for what only the page at this address has. */
+async function untilContentOf(address: string): Promise<void> {
+  if (address.endsWith("/words")) await screen.findByRole("table");
+  else if (address.endsWith("/upload")) await screen.findByLabelText("Kindle vocab.db");
+  else await screen.findByText("Evening");
+}
+
+/** Gives something that should not be there the time to load. */
+const settle = (): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
@@ -126,24 +149,53 @@ describe("Trajectory page shell", () => {
     const link = await screen.findByRole("link", { name: T1.name });
     expect(link).toHaveAttribute("href", page);
     await userEvent.click(link);
-    expect(await screen.findByText("4 books, 640 words, 733 lookups")).toBeInTheDocument();
+    expect(await screen.findByText(TOTALS)).toBeInTheDocument();
+    expect(screen.getByTestId("address").textContent).toBe(page);
+    expect(screen.getByRole("heading", { level: 1, name: T1.name })).toBeInTheDocument();
+    // The practice sets are what makes it the Practice page.
+    expect(await screen.findByText("Evening")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create set" })).toBeInTheDocument();
   });
 
   it("Scenario: Page shows name, languages and totals", async () => {
-    routedFetch({ detail: () => json(detail(4, 640, 733), 200) });
-    renderAt(page);
-    expect(await screen.findByText("4 books, 640 words, 733 lookups")).toBeInTheDocument();
-    expect(screen.getByText(T1.name)).toBeInTheDocument();
-    expect(screen.getByText("English → Hungarian")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "<<<" })).toHaveAttribute("href", "/");
+    routedFetch({ detail: () => json(detail(4, 640, 733, "Evening reading"), 200) });
+    for (const address of PAGES) {
+      const close = renderAt(address);
+      expect(await screen.findByText(TOTALS), address).toBeInTheDocument();
+      await untilContentOf(address);
+      expect(screen.getByText(TOTALS), address).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1 }).textContent, address).toBe("Evening reading");
+      expect(screen.getByText("English → Hungarian"), address).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "All trajectories" }), address).toHaveAttribute("href", "/");
+      expect(document.body.textContent, address).not.toContain("<<<");
+      close();
+    }
+  });
+
+  it("Scenario: Languages are left out when the name already is those", async () => {
+    routedFetch({ detail: () => json(detail(4, 640, 733, "English → Hungarian"), 200) });
+    for (const address of PAGES) {
+      const close = renderAt(address);
+      expect(await screen.findByText(TOTALS), address).toBeInTheDocument();
+      await untilContentOf(address);
+      expect(screen.getByRole("heading", { level: 1 }).textContent, address).toBe("English → Hungarian");
+      expect(screen.getByRole("main").textContent.split("English → Hungarian"), address).toHaveLength(2);
+      close();
+    }
   });
 
   it("Scenario: Back link returns to the list", async () => {
     routedFetch({ detail: () => json(detail(4, 640, 733), 200) });
-    renderAt(page);
-    await userEvent.click(await screen.findByRole("link", { name: "<<<" }));
-    expect(await screen.findByRole("heading", { name: "Trajectories" })).toBeInTheDocument();
-    expect(screen.queryByText("4 books, 640 words, 733 lookups")).not.toBeInTheDocument();
+    for (const address of PAGES) {
+      const close = renderAt(address);
+      await screen.findByText(TOTALS);
+      await userEvent.click(screen.getByRole("link", { name: "All trajectories" }));
+      expect(await screen.findByRole("heading", { name: "Trajectories" }), address).toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: T1.name }), address).toBeInTheDocument();
+      expect(screen.getByTestId("address").textContent, address).toBe("/");
+      expect(screen.queryByText(TOTALS), address).not.toBeInTheDocument();
+      close();
+    }
   });
 
   it("Scenario: Page without words shows the empty message", async () => {
@@ -161,10 +213,7 @@ describe("Trajectory page shell", () => {
       expect(await screen.findByText("4 books, 640 words, 733 lookups")).toBeInTheDocument();
       expect(await screen.findByText("Evening")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Create set" })).toBeInTheDocument();
-      // Gives a table that should not be there the time to load.
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      });
+      await settle();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Translate all" })).not.toBeInTheDocument();
@@ -181,30 +230,48 @@ describe("Trajectory page shell", () => {
 
   it("Scenario: Unknown trajectory page shows not found", async () => {
     routedFetch({ detail: () => json({ message: "Trajectory not found" }, 404) });
-    renderAt(page);
-    expect(await screen.findByText("Trajectory not found")).toBeInTheDocument();
-    expect(screen.queryByText(/books, .* words/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Kindle vocab.db")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument();
+    for (const address of PAGES) {
+      const close = renderAt(address);
+      expect(await screen.findByText("Trajectory not found"), address).toBeInTheDocument();
+      // The API here would answer with sets and words, so only the page keeps them out.
+      await settle();
+      expect(screen.getByText("Trajectory not found"), address).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "All trajectories" }), address).toHaveAttribute("href", "/");
+      expect(screen.queryByRole("navigation", { name: "Trajectory" }), address).not.toBeInTheDocument();
+      for (const tab of ["Practice", "Words", "Upload"]) {
+        expect(screen.queryByRole("link", { name: tab }), address).not.toBeInTheDocument();
+      }
+      expect(screen.queryByText(/books, .* words/), address).not.toBeInTheDocument();
+      expect(screen.queryByText("Evening"), address).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Create set" }), address).not.toBeInTheDocument();
+      expect(screen.queryByRole("table"), address).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Kindle vocab.db"), address).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Upload" }), address).not.toBeInTheDocument();
+      close();
+    }
   });
 });
 
 describe("Trajectory page upload", () => {
   it("Scenario: Trajectory page has the upload controls", async () => {
     routedFetch({ detail: () => json(detail(4, 640, 733), 200) });
-    renderAt(page);
-    await screen.findByText("4 books, 640 words, 733 lookups");
-    expect(screen.getByLabelText("Kindle vocab.db")).toBeInTheDocument();
+    const close = renderAt(`${page}/upload`);
+    const field = await screen.findByLabelText("Kindle vocab.db");
+    expect(field).toHaveAttribute("type", "file");
     expect(screen.getByRole("button", { name: "Upload" })).toBeDisabled();
-    await userEvent.upload(screen.getByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
+    await userEvent.upload(field, new File(["x"], "vocab.db"));
     expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
-    // The list has no upload of its own, also once its rows are there.
-    await userEvent.click(screen.getByRole("link", { name: "<<<" }));
-    expect(await screen.findByRole("heading", { name: "Trajectories" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: T1.name })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Kindle vocab.db")).not.toBeInTheDocument();
-    expect(document.querySelector('input[type="file"]')).toBeNull();
+    close();
+
+    // The other pages have none, also once their own content is there.
+    for (const address of [page, `${page}/words`, "/"]) {
+      const closeOther = renderAt(address);
+      if (address === "/") await screen.findByRole("link", { name: T1.name });
+      else await untilContentOf(address);
+      expect(screen.queryByLabelText("Kindle vocab.db"), address).not.toBeInTheDocument();
+      expect(document.querySelector('input[type="file"]'), address).toBeNull();
+      closeOther();
+    }
   });
 
   it("Scenario: Upload on the page shows the same messages", async () => {
@@ -216,13 +283,13 @@ describe("Trajectory page upload", () => {
           resolve = res;
         }),
     });
-    renderAt(page);
-    await screen.findByText("4 books, 640 words, 733 lookups");
-    await userEvent.upload(screen.getByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
+    renderAt(`${page}/upload`);
+    await userEvent.upload(await screen.findByLabelText("Kindle vocab.db"), new File(["x"], "vocab.db"));
     await userEvent.click(screen.getByRole("button", { name: "Upload" }));
     await waitFor(() => {
       expect(screen.getByText("Uploading…")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Nothing new in this file.")).not.toBeInTheDocument();
     resolve(new Response(JSON.stringify({ booksAdded: 0, wordsAdded: 0, lookupsAdded: 0, lookupsSkipped: 0 }), { status: 200 }));
     expect(await screen.findByText("Nothing new in this file.")).toBeInTheDocument();
     expect(screen.queryByText("Uploading…")).not.toBeInTheDocument();

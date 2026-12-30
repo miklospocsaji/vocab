@@ -145,7 +145,8 @@ describe("Trajectories", () => {
       const row = within(items[index] as HTMLElement);
       expect(row.getByRole("link", { name: t.name })).toHaveAttribute("href", `/trajectories/${t.id}`);
       expect(row.getByText(languages)).toBeInTheDocument();
-      expect(row.getByRole("link", { name: "Upload" })).toHaveAttribute("href", `/trajectories/${t.id}`);
+      // Where it leads is checked in "Upload in a row opens the trajectory's page".
+      expect(row.getByRole("link", { name: "Upload" })).toBeInTheDocument();
       expect(row.getByRole("button", { name: "Rename" })).toBeInTheDocument();
       expect(row.getByRole("button", { name: "Delete" })).toBeInTheDocument();
     }
@@ -163,7 +164,7 @@ describe("Trajectories", () => {
     expect(row).not.toBeNull();
     await userEvent.click(within(row as HTMLElement).getByRole("link", { name: "Upload" }));
     expect(await screen.findByRole("heading", { level: 1, name: T2.name })).toBeInTheDocument();
-    expect(screen.getByTestId("address")).toHaveTextContent(new RegExp(`^/trajectories/${T2.id}$`));
+    expect(screen.getByTestId("address")).toHaveTextContent(new RegExp(`^/trajectories/${T2.id}/upload$`));
     expect(screen.getByLabelText("Kindle vocab.db")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upload" })).toBeInTheDocument();
   });

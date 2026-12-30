@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
-import { ProbeLinks, UntilWordsMoves } from "./words-address.tsx";
+import { ProbeLinks } from "./words-address.tsx";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -246,12 +246,7 @@ describe("Progress and result of a translation run", () => {
 
   it("Scenario: Actions are disabled while a run runs", async () => {
     serve({ total: 30, translatedFrom: 28, run: { ...RUN, total: 30, translated: 2, failed: 1 } });
-    await openPage(
-      <>
-        <UntilWordsMoves />
-        <ProbeLinks id={T1.id} />
-      </>,
-    );
+    await openPage(<ProbeLinks id={T1.id} />);
     await screen.findByText("Translating: 3 of 30, 1 failed");
     const expectActionsDisabled = (): void => {
       for (const name of ACTIONS) expect(button(name)).toBeDisabled();
@@ -272,8 +267,8 @@ describe("Progress and result of a translation run", () => {
     expect(rowOf("word1").nextElementSibling).toBe(rowOf("word10"));
     expectActionsDisabled();
 
-    // The upload is on another page than the actions.
-    await user.click(screen.getByRole("link", { name: "probe-trajectory" }));
+    // The upload is on the Upload page.
+    await user.click(screen.getByRole("link", { name: "probe-upload" }));
     await upload();
     await screen.findByText("Added 0 books, 1 words and 1 lookups.");
     await user.click(screen.getByRole("link", { name: "probe-words" }));
