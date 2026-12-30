@@ -1,1 +1,5 @@
-/* The frame of a trajectory's pages: not implemented yet. */
+/* What a trajectory's Practice, Words and Upload pages share. */
+.trajectory-back { display: inline-grid; align-items: center; justify-self: start; min-height: 44px; font-size: 15px; }
+.trajectory-slim { gap: 4px; }
+.trajectory-slim h1 { font-size: clamp(28px, 5vw, 40px); }
+.trajectory-lead { font: 400 26px/1.35 var(--read); }

@@ -3,12 +3,12 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Link } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { createTrajectory, deleteTrajectory, listTrajectories, renameTrajectory } from "./api.ts";
+import { trajectoryPath } from "./trajectory.ts";
 import "./Trajectories.css";
 
 function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDeleted: (id: string) => void }) {
   const auth = useAuth();
   const t = props.item;
-  const address = `/trajectories/${t.id}`;
   const [mode, setMode] = useState<"idle" | "renaming" | "deleting">("idle");
   const [draft, setDraft] = useState(t.name);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -95,7 +95,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
       ) : (
         <div className="line">
           <div>
-            <Link className="name trajectories-name" to={address}>
+            <Link className="name trajectories-name" to={trajectoryPath(t.id)}>
               {t.name}
             </Link>
             <p className="quiet">
@@ -103,7 +103,7 @@ function Row(props: { item: Trajectory; onChange: (t: Trajectory) => void; onDel
             </p>
           </div>
           <div className="row">
-            <Link className="btn small" to={address}>
+            <Link className="btn small" to={trajectoryPath(t.id, "upload")}>
               Upload
             </Link>
             <button
