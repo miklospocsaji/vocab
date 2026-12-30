@@ -12,6 +12,7 @@ import { App } from "../src/App.tsx";
 import { AuthProvider } from "../src/AuthProvider.tsx";
 import type { AuthClient, CreateAuthClient } from "../src/auth.ts";
 import { addTrajectoryStyles, removeTrajectoryStyles } from "./styles.ts";
+import { resetViewport, setPhone } from "./viewport.ts";
 
 const API = "https://api.example.invalid";
 const CONFIG = {
@@ -40,8 +41,14 @@ const WORDS = ["thimble", "abhors", "brisk", "ulterior"].map((word) => practiceW
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** The API with a session of these words, which stores every answer; returns the answers that were sent. */
-function serve(words: readonly PracticeSessionWord[] = WORDS): AnswerPracticeWordRequest[] {
+/**
+ * The API with a session of these words, which stores every answer, once `ready` if that is given;
+ * returns the answers that were sent.
+ */
+function serve(
+  words: readonly PracticeSessionWord[] = WORDS,
+  { ready = Promise.resolve() }: { ready?: Promise<void> } = {},
+): AnswerPracticeWordRequest[] {
   const sent: AnswerPracticeWordRequest[] = [];
   const state = () => {
     const count = (result: string): number => sent.filter((a) => a.result === result).length;
@@ -74,7 +81,7 @@ function serve(words: readonly PracticeSessionWord[] = WORDS): AnswerPracticeWor
         const answer = AnswerPracticeWordRequest.parse(JSON.parse(typeof init?.body === "string" ? init.body : "null"));
         sent.push(answer);
         const stored = { ...answer, answeredAt: STARTED_AT + 30_000 };
-        return Promise.resolve(json(AnswerPracticeWordResponse.parse({ answer: stored, session: state() })));
+        return ready.then(() => json(AnswerPracticeWordResponse.parse({ answer: stored, session: state() })));
       }
       return Promise.resolve(json({ message: `Unexpected request ${request}` }, 500));
     }),
@@ -110,6 +117,78 @@ const press = (name: string): void => {
   fireEvent.click(screen.getByRole("button", { name }));
 };
 
+// ---------- Scrolling, which the test DOM does not do: it has no layout
+
+/** The last word in a computed `overflow` is the vertical one; the test DOM leaves the shorthand as it is. */
+function scrollsDown(el: Element): boolean {
+  const { overflow, overflowY } = getComputedStyle(el);
+  return /^(auto|scroll)$/.test(overflowY === "" ? (overflow.split(" ").at(-1) ?? "") : overflowY);
+}
+
+const scrollerInCard = (): Element | undefined => [card(), ...card().querySelectorAll("*")].find(scrollsDown);
+
+/** Where each element is scrolled to, and which of them have yet to tell the page with a `scroll` event. */
+const scrolledTo = new Map<Element, number>();
+const scrollEvents = new Set<Element>();
+
+/** Sends the `scroll` events that are due, as a browser does soon after something scrolled. */
+function tellScrolled(): void {
+  for (const el of scrollEvents) fireEvent.scroll(el);
+  scrollEvents.clear();
+}
+
+/** Gives what scrolls in the card a height of 500px, and content that is `longer(<the card's text>)` px higher than that. */
+function layOutCard(longer: (text: string) => number): void {
+  const isScroller = (el: Element): boolean =>
+    document.querySelector("article")?.contains(el) === true && el === scrollerInCard();
+  const room = (el: Element): number => (isScroller(el) ? longer(el.textContent) : 0);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return isScroller(this) ? 500 : 0;
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return isScroller(this) ? 500 + room(this) : 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    return scrolledTo.get(this) ?? 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, top: number) {
+    // Anything but the card is kept as it is asked for, so that a test sees who tried to scroll the page.
+    const reached = isScroller(this) ? Math.min(Math.max(0, top), room(this)) : top;
+    if (reached === (scrolledTo.get(this) ?? 0)) return;
+    scrolledTo.set(this, reached);
+    scrollEvents.add(this);
+  });
+}
+
+/** How far the card is scrolled down. */
+const cardScrolledTo = (): number => scrollerInCard()?.scrollTop ?? 0;
+
+/** Nothing but the card has scrolled, and the page is as high as the screen, with nothing to scroll to. */
+function expectPageNotScrolled(): void {
+  for (const [el, top] of scrolledTo) if (!card().contains(el)) expect(top).toBe(0);
+  expect(window.scrollY).toBe(0);
+  expect([...document.querySelectorAll("*")].filter((el) => scrollsDown(el) && !card().contains(el))).toEqual([]);
+  expect(getComputedStyle(screen.getByRole("main")).height).toBe(`${String(window.innerHeight)}px`);
+}
+
+/**
+ * Whether the browser takes a finger that starts on this element and goes this way, to scroll with it.
+ * The `touch-action` of the element and of all around it, up to what scrolls, must allow that. It does not
+ * matter whether there is anything to scroll. `pan-down` is scrolling down, so the finger goes up.
+ */
+function browserTakes(start: Element): (x: number, y: number) => boolean {
+  const actions: string[][] = [];
+  for (let at: Element | null = start; at !== null; at = at.parentElement) {
+    actions.push(getComputedStyle(at).getPropertyValue("touch-action").trim().split(/\s+/));
+    if (scrollsDown(at)) break;
+  }
+  return (x, y) => {
+    const allowing =
+      Math.abs(x) >= Math.abs(y) ? ["pan-x", x < 0 ? "pan-right" : "pan-left"] : ["pan-y", y < 0 ? "pan-down" : "pan-up"];
+    return actions.every((action) => ["", "auto", "manipulation", ...allowing].some((value) => action.includes(value)));
+  };
+}
+
 // ---------- A finger or a mouse on the card
 
 type Device = "touch" | "mouse";
@@ -129,10 +208,16 @@ type Drag = {
  * Puts a finger or the mouse on the card's word. As in a browser, a captured pointer's events go to the
  * element that captured it. Otherwise a finger's go to where it went down, and those of the mouse, once
  * it has moved, to what is under it: here the page beside the card, as after a quick movement.
+ * Where `touch-action` lets the browser scroll the way a finger starts, the browser takes the pointer
+ * away soon after it moved, and the finger scrolls the card until it is lifted.
  */
 function grab(device: Device = "touch"): Drag {
   captured = undefined;
   const start = screen.getByRole("heading", { level: 1 });
+  // As the styles are when the finger comes down: what changes later counts for the next one.
+  const takes = device === "touch" ? browserTakes(start) : () => false;
+  const scroller = scrollerInCard();
+  let heldBy: "nobody yet" | "page" | "browser" = "nobody yet";
   const at = { x: 0, y: 0 };
   const pointer = (buttons: number, button: number) => ({
     pointerId: 7,
@@ -148,24 +233,45 @@ function grab(device: Device = "touch"): Drag {
     if (captured !== undefined) fireEvent.lostPointerCapture(captured, pointer(0, 0));
     captured = undefined;
   };
+  const cancel = (): void => {
+    fireEvent.pointerCancel(target(), pointer(0, 0));
+    end();
+  };
   fireEvent.pointerDown(start, pointer(1, 0));
   return {
     to: (x, y) => {
       const from = { ...at };
       // The first movement still happens on the card.
       const first = target();
+      if (heldBy === "nobody yet") {
+        heldBy = takes(x, y) ? "browser" : "page";
+        if (heldBy === "browser") {
+          Object.assign(at, { x: x / 20, y: y / 20 });
+          fireEvent.pointerMove(captured ?? first, pointer(1, -1));
+          cancel();
+        }
+      }
+      if (heldBy === "browser") {
+        Object.assign(at, { x, y });
+        if (scroller !== undefined) scroller.scrollTop -= y - from.y;
+        tellScrolled();
+        return;
+      }
       Object.assign(at, { x: (from.x + x) / 2, y: (from.y + y) / 2 });
       fireEvent.pointerMove(captured ?? first, pointer(1, -1));
+      tellScrolled();
       Object.assign(at, { x, y });
       fireEvent.pointerMove(target(), pointer(1, -1));
+      tellScrolled();
     },
     letGo: () => {
+      if (heldBy === "browser") return;
       fireEvent.pointerUp(target(), pointer(0, 0));
       end();
+      tellScrolled();
     },
     cancel: () => {
-      fireEvent.pointerCancel(target(), pointer(0, 0));
-      end();
+      if (heldBy !== "browser") cancel();
     },
   };
 }
@@ -265,6 +371,20 @@ async function expectNotKnown(word: string): Promise<void> {
   await expectInPlace();
 }
 
+/** All that a swipe could change: the page's text, its buttons and the number of requests so far. */
+const pageNow = (): unknown => ({
+  text: document.body.textContent,
+  buttons: screen.getAllByRole<HTMLButtonElement>("button").map((b) => [b.textContent, b.disabled]),
+  requests: vi.mocked(fetch).mock.calls.length,
+});
+
+/** Gives the word the answer with its button, and waits until its meaning is shown and nothing is being saved. */
+async function answerWith(button: "I know" | "I don't know", word: string): Promise<void> {
+  press(button);
+  await (button === "I know" ? expectJudging(word) : expectNotKnown(word));
+  await settle();
+}
+
 const answerOf = (word: string, result: string, hintUsed = false): unknown =>
   expect.objectContaining({ wordId: `en:${word}`, result, hintUsed });
 
@@ -285,6 +405,9 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  scrolledTo.clear();
+  scrollEvents.clear();
+  resetViewport();
   removeTrajectoryStyles();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -522,5 +645,179 @@ describe("Swiping the practice card while the word is asked", () => {
     swipe(-80, 0);
     await expectNotKnown("thimble");
     expect(sent).toEqual([answerOf("gossamer", "right"), answerOf("thimble", "dont-know", true)]);
+  });
+});
+
+describe("Swiping the practice card with the answer", () => {
+  it("Scenario: Swipe down shows the sentence with the answer", async () => {
+    for (const device of ["touch", "mouse"] as const) {
+      const sent = serve();
+      const close = openPage();
+      await expectAsked("thimble");
+      await answerWith("I know", "thimble");
+      const before = pageNow();
+      swipe(0, 59, device);
+      await settle();
+      expect(pageNow()).toEqual(before);
+
+      swipe(0, 60, device);
+      await waitFor(() => {
+        expect(card()).toHaveTextContent(sentenceOf("thimble"));
+      });
+      await expectJudging("thimble");
+      expect(screen.queryByRole("button", { name: "Show the sentence" })).not.toBeInTheDocument();
+      expect(sent).toEqual([]);
+      press("I was right");
+
+      await expectAsked("abhors");
+      await answerWith("I don't know", "abhors");
+      swipe(0, 60, device);
+      await waitFor(() => {
+        expect(card()).toHaveTextContent(sentenceOf("abhors"));
+      });
+      await expectNotKnown("abhors");
+      expect(screen.queryByRole("button", { name: "Show the sentence" })).not.toBeInTheDocument();
+      // A sentence shown with the answer is no hint, and showing it sends nothing.
+      expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
+      close();
+    }
+  });
+
+  it("Scenario: Sideways swipe with the answer does nothing", async () => {
+    for (const device of ["touch", "mouse"] as const) {
+      const sent = serve();
+      const close = openPage();
+      const expectNothingChanges = async (): Promise<void> => {
+        const before = pageNow();
+        // The last two also pass the limit down, but they went sideways furthest.
+        for (const [x, y] of [
+          [200, 0],
+          [-200, 0],
+          [200, 150],
+          [-200, 150],
+        ] as const) {
+          const drag = grab(device);
+          drag.to(x, y);
+          // The word is no longer asked, so the card does not offer to answer it.
+          expect(saidOnCard()).toEqual([]);
+          drag.letGo();
+          await settle();
+          expect(pageNow()).toEqual(before);
+          await expectInPlace();
+        }
+      };
+      await expectAsked("thimble");
+      await answerWith("I know", "thimble");
+      await expectNothingChanges();
+      expect(sent).toEqual([]);
+      press("I was right");
+
+      await expectAsked("abhors");
+      await answerWith("I don't know", "abhors");
+      await expectNothingChanges();
+      expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
+      close();
+    }
+  });
+
+  it("Scenario: Swipe while saving does nothing", async () => {
+    for (const device of ["touch", "mouse"] as const) {
+      const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
+      const sent = serve(WORDS, { ready });
+      const close = openPage();
+      await expectAsked("thimble");
+      await answerWith("I know", "thimble");
+      press("I was right");
+      await waitFor(() => {
+        expect(sent).toHaveLength(1);
+      });
+      expect(screen.getByRole("button", { name: "Show the sentence" })).toBeDisabled();
+
+      const before = pageNow();
+      for (const [x, y] of [
+        [0, 60],
+        [0, 200],
+        [-200, 0],
+        [200, 0],
+      ] as const) {
+        swipe(x, y, device);
+        await settle();
+        expect(pageNow()).toEqual(before);
+        await expectInPlace();
+      }
+
+      // Nor does any of them count later, for this word or the next.
+      store(undefined);
+      await expectAsked("abhors");
+      expect(sent).toEqual([answerOf("thimble", "right")]);
+      close();
+    }
+  });
+});
+
+describe("Swiping a practice card that scrolls", () => {
+  it("Scenario: Long answer scrolls inside the card", async () => {
+    setPhone();
+    layOutCard((text) => (text.includes("-translated") ? 400 : 0));
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    await answerWith("I know", "thimble");
+    const before = pageNow();
+    const expectOnlyScrolled = async (): Promise<void> => {
+      await settle();
+      expect(pageNow()).toEqual(before);
+      await expectInPlace();
+      expectPageNotScrolled();
+    };
+
+    // The content follows the finger: up, to read on to the end.
+    swipe(0, -300);
+    expect(cardScrolledTo()).toBeGreaterThan(0);
+    await expectOnlyScrolled();
+    swipe(0, -300);
+    expect(cardScrolledTo()).toBe(400);
+    await expectOnlyScrolled();
+
+    // Down again: first part of the way, and then to the top and far past it with the same finger.
+    swipe(0, 150);
+    expect(cardScrolledTo()).toBeGreaterThan(0);
+    expect(cardScrolledTo()).toBeLessThan(400);
+    await expectOnlyScrolled();
+    swipe(0, 500);
+    expect(cardScrolledTo()).toBe(0);
+    await expectOnlyScrolled();
+
+    // Only now is it a swipe.
+    swipe(0, 60);
+    await waitFor(() => {
+      expect(card()).toHaveTextContent(sentenceOf("thimble"));
+    });
+    await expectJudging("thimble");
+    expectPageNotScrolled();
+    expect(sent).toEqual([]);
+  });
+
+  it("Scenario: Card with a long sentence still takes sideways swipes", async () => {
+    setPhone();
+    layOutCard((text) => (text.includes(sentenceOf("thimble")) ? 400 : 0));
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    press("Show the sentence");
+    await expectAsked("thimble", { sentence: true });
+
+    swipe(0, -300);
+    swipe(0, -300);
+    expect(cardScrolledTo()).toBe(400);
+    await expectAsked("thimble", { sentence: true });
+    expectPageNotScrolled();
+
+    swipe(80, 0);
+    await expectJudging("thimble");
+    expect(sent).toEqual([]);
+    press("I was right");
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "right", true)]);
   });
 });
