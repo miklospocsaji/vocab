@@ -36,7 +36,7 @@
   - Notes: `tabsFor` is the id until the trajectory turns out to be unknown. Also here: the scroll to the top when the path changes, but not on the browser's Back nor when only the query changes; the layout's bottom padding and the root's scroll padding for the bar.
   - Notes on tests: the width is chosen by stubbing `matchMedia`, and tests of styles add the new CSS files to their lists. The tests also cover the scroll to the top.
 
-- [ ] 1.6 A translation run is followed again after leaving Words
+- [x] 1.6 A translation run is followed again after leaving Words
   - Depends on: 1.4, 1.5
   - Scenarios: Progress is right after coming back to Words; Run that ended on another page shows its result
   - Files: app/web/src/trajectory.ts, app/web/src/WordsPage.tsx

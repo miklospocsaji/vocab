@@ -68,7 +68,7 @@ const runStatus = ({ total, translated, failed, endedAt }: TranslationRun): stri
 /** A trajectory's Words page: the filters, the translation run and the word table. */
 export function WordsPage(): ReactNode {
   const auth = useAuth();
-  const { detail } = useTrajectoryPage();
+  const { detail, runStartRef } = useTrajectoryPage();
   const trajectoryId = detail.trajectory.id;
   const [params, setParams] = useSearchParams();
   const book = params.get("book") ?? undefined;
@@ -137,6 +137,10 @@ export function WordsPage(): ReactNode {
     const closed = new AbortController();
     const isClosed = (): boolean => closed.signal.aborted;
     void (async () => {
+      // A run started here before the user left and came back may not be stored yet. Read now, the
+      // latest run would be the one before it, or none.
+      await runStartRef.current;
+      if (isClosed()) return;
       const token = await auth.getAccessToken();
       if (token === null || isClosed()) return;
       const result = await getTranslationRun(token, trajectoryId);
@@ -271,7 +275,7 @@ export function WordsPage(): ReactNode {
         : { scope, ...(book === undefined ? {} : { book }) };
     setStarting(true);
     setStartError(undefined);
-    void (async () => {
+    const answered = (async () => {
       const token = await auth.getAccessToken();
       const result = token === null ? undefined : await startTranslationRun(token, trajectoryId, request);
       setStarting(false);
@@ -280,6 +284,7 @@ export function WordsPage(): ReactNode {
         setRun(result.value.run);
       } else if (result !== undefined) setStartError(result.message);
     })();
+    runStartRef.current = answered.catch(() => undefined);
   };
 
   const translate = (wordId: string): void => {

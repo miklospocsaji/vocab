@@ -1,5 +1,5 @@
 import type { TrajectoryDetailResponse } from "@vocab/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useOutletContext } from "react-router";
 import { useAuth } from "./AuthProvider.tsx";
 import { getTrajectory } from "./api.ts";
@@ -16,6 +16,11 @@ export type TrajectoryState = {
   /** The latest request has no answer yet. */
   loading: boolean;
   reload: () => void;
+  /**
+   * The latest start of a translation run, settled once the API has answered it; it never rejects.
+   * It is kept here because Words can be left and opened again before that answer.
+   */
+  runStartRef: RefObject<Promise<void> | undefined>;
 };
 
 /** What is known of the trajectory `id`; `refresh` is that of the request answered last, if any was. */
@@ -37,6 +42,7 @@ export function useTrajectory(id: string | undefined): TrajectoryState {
   const auth = useAuth();
   const [refresh, setRefresh] = useState(0);
   const [answer, setAnswer] = useState<Answer>(() => unanswered(id));
+  const runStartRef = useRef<Promise<void> | undefined>(undefined);
   // During render, so that one trajectory's details never show on another's page.
   if (answer.id !== id) setAnswer(unanswered(id));
 
@@ -70,6 +76,7 @@ export function useTrajectory(id: string | undefined): TrajectoryState {
     reload: () => {
       setRefresh((n) => n + 1);
     },
+    runStartRef,
   };
 }
 
