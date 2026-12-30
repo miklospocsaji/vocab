@@ -48,6 +48,8 @@ type Server = {
   /** The words from this number on have a translation. */
   translatedFrom: number;
   run: TranslationRun | null;
+  /** Holds back the storing of a new run and the answer to its start, until it gives the run as it is then. */
+  slowStart?: Promise<TranslationRun>;
 };
 
 const translationOf = (wordId: string) => ({
@@ -85,16 +87,24 @@ function wordsPage(server: Server, query: URLSearchParams) {
   };
 }
 
-/** Serves what `server` holds at the time of each request; returns when each request to read the run was sent. */
-function serve(server: Server): { runReads: number[] } {
+/** Serves what `server` holds at the time of each request; returns when each request to read or start a run was sent. */
+function serve(server: Server): { runReads: number[]; runStarts: number[] } {
   const runReads: number[] = [];
+  const runStarts: number[] = [];
   const answer = (url: URL, method: string): Promise<Response> => {
     const path = url.pathname;
     if (path.endsWith("/config.json")) return json(CONFIG, 200);
     if (path.endsWith("/me")) return json({ userId: "u", email: "a@b.co" }, 200);
     if (path.endsWith("/translation-run")) {
       if (method === "POST") {
-        server.run = { ...RUN, total: server.total, translated: 0, failed: 0 };
+        runStarts.push(Date.now());
+        if (server.slowStart !== undefined) {
+          return server.slowStart.then((stored) => {
+            server.run = stored;
+            return json({ run: stored }, 201);
+          });
+        }
+        server.run ={ ...RUN, total: server.total, translated: 0, failed: 0 };
         return json({ run: server.run }, 201);
       }
       runReads.push(Date.now());
@@ -113,6 +123,9 @@ function serve(server: Server): { runReads: number[] } {
     if (path.endsWith("/lookups")) {
       return json({ lookups: [{ id: "l1", sentence: "A sentence.", bookTitle: LONG_TITLE, lookedUpAt: null }] }, 200);
     }
+    if (path.endsWith("/practice-sets")) {
+      return json({ sets: [], translatedWordCount: server.total - server.translatedFrom }, 200);
+    }
     if (path.endsWith("/words")) return json(wordsPage(server, url.searchParams), 200);
     if (path === `/trajectories/${T1.id}`) {
       const detail = {
@@ -130,7 +143,7 @@ function serve(server: Server): { runReads: number[] } {
     "fetch",
     vi.fn<typeof globalThis.fetch>((input, init) => answer(new URL(urlOf(input), "http://localhost"), init?.method ?? "GET")),
   );
-  return { runReads };
+  return { runReads, runStarts };
 }
 
 /**
@@ -178,6 +191,27 @@ const upload = async (): Promise<void> => {
   await user.click(button("Upload"));
 };
 
+const followTab = (name: string): Promise<void> =>
+  user.click(within(screen.getByRole("navigation", { name: "Trajectory" })).getByRole("link", { name }));
+
+/** Leaves Words for Practice, as a user does. */
+const openPractice = async (): Promise<void> => {
+  await followTab("Practice");
+  await screen.findByRole("button", { name: "Create set" });
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Translating: /)).not.toBeInTheDocument();
+};
+
+const returnToWords = async (): Promise<void> => {
+  await followTab("Words");
+  await screen.findByRole("table");
+};
+
+const startTranslateAll = async (): Promise<void> => {
+  await user.click(button("Translate all"));
+  await user.click(await screen.findByRole("button", { name: "Start" }));
+};
+
 beforeEach(() => {
   vi.stubEnv("VITE_API_URL", API);
   // The clock also follows the real one, so that waiting for an element works as usual.
@@ -190,7 +224,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Every case of a scenario is inside its one test: each test here is named after a scenario.
 describe("Progress and result of a translation run", () => {
   it("Scenario: Progress is shown while a run runs", async () => {
     serve({ total: 640, translatedFrom: 522, run: RUN });
@@ -244,7 +277,82 @@ describe("Progress and result of a translation run", () => {
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(3000);
   });
 
-  it("Scenario: Actions are disabled while a run runs", async () => {
+  /** After the return to Words: the progress is shown and goes on, and no action can start a second run. */
+  const expectRunFollowed = async (server: Server, runStarts: readonly number[]): Promise<void> => {
+    expect(await screen.findByText("Translating: 202 of 640, 2 failed")).toBeInTheDocument();
+    // With a ticked word, only the run disables "Translate selected".
+    await user.click(checkbox("word0"));
+    expect(checkbox("word0")).toBeChecked();
+    for (const name of ACTIONS) expect(button(name)).toBeDisabled();
+
+    server.run = { ...RUN, translated: 300, failed: 2 };
+    await pass(TRANSLATION_RUN_POLL_MS);
+    expect(await screen.findByText("Translating: 302 of 640, 2 failed")).toBeInTheDocument();
+    server.run = { ...RUN, translated: 400, failed: 2 };
+    await pass(TRANSLATION_RUN_POLL_MS);
+    expect(await screen.findByText("Translating: 402 of 640, 2 failed")).toBeInTheDocument();
+    for (const name of ACTIONS) expect(button(name)).toBeDisabled();
+    expect(runStarts).toHaveLength(1);
+  };
+
+  it("Scenario: Progress is right after coming back to Words", async () => {
+    const server: Server = { total: 640, translatedFrom: 640, run: null };
+    const { runStarts } = serve(server);
+    await openPage();
+    await startTranslateAll();
+    await screen.findByText("Translating: 0 of 640, 0 failed");
+
+    await openPractice();
+    server.run = { ...RUN, translated: 200, failed: 2 };
+    await returnToWords();
+    await expectRunFollowed(server, runStarts);
+  });
+
+  it("Scenario: Progress is right after coming back to Words (start answered only after the return)", async () => {
+    let answerStart: (stored: TranslationRun) => void = () => undefined;
+    const slowStart = new Promise<TranslationRun>((resolve) => {
+      answerStart = resolve;
+    });
+    const server: Server = { total: 640, translatedFrom: 640, run: null, slowStart };
+    const { runStarts } = serve(server);
+    await openPage();
+    await startTranslateAll();
+    await waitFor(() => {
+      expect(runStarts).toHaveLength(1);
+    });
+
+    await openPractice();
+    await returnToWords();
+    // Until now the API knows of no run; whatever Words asks for on its return has been answered.
+    await pass(100);
+    expect(screen.queryByText(/^Translating: /)).not.toBeInTheDocument();
+
+    answerStart({ ...RUN, translated: 200, failed: 2 });
+    await expectRunFollowed(server, runStarts);
+  });
+
+  it("Scenario: Run that ended on another page shows its result", async () => {
+    const server: Server = { total: 640, translatedFrom: 522, run: RUN };
+    serve(server);
+    await openPage();
+    await screen.findByText("Translating: 120 of 640, 2 failed");
+    expect(screen.getByText("118 of 640 words translated")).toBeInTheDocument();
+    expect(within(rowOf("word2")).queryByLabelText("Translated")).not.toBeInTheDocument();
+
+    await openPractice();
+    server.run = ENDED;
+    server.translatedFrom = 2;
+    await returnToWords();
+    expect(await screen.findByText("638 translated, 2 failed")).toBeInTheDocument();
+    expect(screen.queryByText(/^Translating: /)).not.toBeInTheDocument();
+    expect(await screen.findByText("638 of 640 words translated")).toBeInTheDocument();
+    expect(within(rowOf("word2")).getByLabelText("Translated")).toBeInTheDocument();
+    // One of the two failed words.
+    expect(within(rowOf("word1")).queryByLabelText("Translated")).not.toBeInTheDocument();
+    expect(button("Translate all")).toBeEnabled();
+  });
+
+  it("Scenario: Actions are disabled while a run runs",async () => {
     serve({ total: 30, translatedFrom: 28, run: { ...RUN, total: 30, translated: 2, failed: 1 } });
     await openPage(<ProbeLinks id={T1.id} />);
     await screen.findByText("Translating: 3 of 30, 1 failed");
