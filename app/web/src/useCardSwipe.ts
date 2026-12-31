@@ -3,7 +3,7 @@ import { useRef, useState, type PointerEvent } from "react";
 // Dragging a card with a finger or a mouse, and what counts as a swipe. It knows nothing of what a swipe means.
 
 /** How far a drag must have gone, in px, to be a swipe; the limits themselves count. */
-export const SWIPE_SIDEWAYS = 80;
+export const SWIPE_SIDEWAYS = 120;
 const SWIPE_DOWN = 60;
 
 type Point = { x: number; y: number };
