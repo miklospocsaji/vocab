@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Practice card with its new buttons, texts and look
+- [x] 1.1 Practice card with its new buttons, texts and look
   - Scenarios: Word is shown alone with its buttons; Button colours come with readable text; Word without a sentence has no Show the sentence; I know asks whether that was right; I don't know shows the meaning and Next; Meaning is shown as on the trajectory page; Shown sentence stays with the meaning; Judged answer moves to the next word; I don't know is sent before Next; Time stops at I know and includes the sentence; Page waits until the answer is stored; Failed save can be sent again; Failed I don't know is sent again with Next; Last word shows the result; End Practice shows the result so far; Hint of an unanswered word is not counted; Reload starts the unanswered word afresh; Closed page leaves the session unfinished; Ended session's page shows its result
   - Files: app/web/src/PracticePage.tsx, app/web/src/PracticeCard.tsx, app/web/src/PracticePage.css, app/web/src/design.css
   - Tests: app/web/test/PracticePage.test.tsx, app/web/test/PracticeAnswers.test.tsx, app/web/test/PracticeResult.test.tsx, app/web/test/PracticeSectionSets.test.tsx, app/web/test/ControlHeights.test.tsx
