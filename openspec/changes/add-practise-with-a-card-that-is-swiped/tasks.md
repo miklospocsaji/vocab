@@ -21,7 +21,7 @@
   - Tests: app/web/test/PracticeBooks.test.tsx, app/web/test/PracticeResult.test.tsx
   - Notes: the page asks for the lookups with the existing `listWordLookups` (no book given) when a word is shown, and ignores an answer that comes after the word has gone. Titles lose everything from ": " on, then each is named once; lookups without a title are left out. "Practice page fits a phone" stands in `PracticeResult.test.tsx`; it now covers the shown sentence, the meaning, two books and the failure message, and that only the card scrolls. The result's part of it goes to 1.7.
 
-- [x] 1.4 Swiping the card while the word is asked
+- [ ] 1.4 Swiping the card while the word is asked
   - Depends on: 1.2
   - Scenarios: Swipe right says I know; Swipe left says I don't know; Swipe down shows the sentence as a hint; Shorter swipe springs back; Moving card shows what the swipe says; Card moved back before letting go answers nothing; Slanting swipe goes the way it moved furthest; Interrupted swipe answers nothing; Mouse swipes like a finger; Swipe down without a sentence to show does nothing
   - Files: app/web/src/useCardSwipe.ts, app/web/src/PracticeCard.tsx, app/web/src/PracticePage.css
