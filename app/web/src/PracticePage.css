@@ -18,8 +18,11 @@
 .practice-card-dragged { cursor: grabbing; transition: none; }
 /* What the swipe says, on the side that the card is moved away from. */
 .practice-swipe { position: absolute; top: 20px; padding: 6px 16px; border-radius: var(--round); font-weight: 700; }
-.practice-swipe-know { left: 20px; background: var(--know); color: var(--on-know); }
-.practice-swipe-dont { right: 20px; background: var(--dont); color: var(--on-dont); }
+.practice-swipe-right { left: 20px; }
+.practice-swipe-left { right: 20px; }
+.practice-swipe-know { background: var(--know); color: var(--on-know); }
+.practice-swipe-dont { background: var(--dont); color: var(--on-dont); }
+.practice-swipe-next { background: var(--main); color: var(--on-main); }
 /* In the middle of the card. Content longer than the card scrolls, and what a swipe says stays in its place. */
 .practice-card-content { margin: auto 0; padding: 28px 26px; display: grid; gap: 16px; overflow: auto; scrollbar-width: thin; border-radius: inherit; }
 .practice-card h1 { font-size: clamp(40px, 12vw, 68px); }

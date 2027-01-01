@@ -16,6 +16,15 @@ import { SWIPE_SIDEWAYS, useCardSwipe } from "./useCardSwipe.ts";
 /** `asking` until the user says whether they know the word; both other phases show its meaning. */
 type Phase = "asking" | "judging" | "dont-know";
 
+const NEXT = { name: "Next", look: "next" };
+
+/** The button that each side stands for, for a swipe and for an arrow key; `look` is its colour on the card. */
+const SIDES = {
+  asking: { left: { name: "I don't know", look: "dont" }, right: { name: "I know", look: "know" } },
+  judging: { left: { name: "I was wrong", look: "dont" }, right: { name: "I was right", look: "know" } },
+  "dont-know": { left: NEXT, right: NEXT },
+};
+
 /** Where saving the word's answer stands; `stored` is a saved "I don't know" that waits for "Next". */
 type Save =
   | { kind: "idle" | "saving" | "failed" }
@@ -125,24 +134,23 @@ export function PracticeCard({
   const failed = !busy && (save.kind === "failed" || ending === "failed");
   const sentenceOffered = word.sentence !== null && !sentenceShown;
 
-  // A swipe does what the button does, and nothing when there is no such button to press.
-  const { scroller, dragging, offset, handlers } = useCardSwipe({
-    enabled: !busy,
-    // Only a word that is asked is answered to a side: with the answer, there is only its sentence to show.
-    sideways: phase === "asking",
-    onSwipe: (direction) => {
-      if (direction === "right") sayKnow();
-      else if (direction === "left") sayDontKnow();
-      else if (sentenceOffered) showSentence();
-    },
-  });
-  // So does an arrow key: ← and → press the button on their side, or both "Next", and ↑ shows the sentence.
+  // What the buttons of `SIDES` do.
   const sides = {
     asking: { left: sayDontKnow, right: sayKnow },
     judging: { left: sayWrong, right: sayRight },
     "dont-know": { left: goOn, right: goOn },
   }[phase];
+  // A swipe does what the button does, and nothing when there is no such button to press.
+  const { scroller, dragging, offset, side, handlers } = useCardSwipe({
+    step: busy ? undefined : phase,
+    onSwipe: (direction) => {
+      if (direction !== "down") sides[direction]();
+      else if (sentenceOffered) showSentence();
+    },
+  });
+  // So does an arrow key, where ↑ shows the sentence.
   useArrowKeys(busy ? {} : { ...sides, up: sentenceOffered ? showSentence : undefined });
+  const named = side === undefined ? undefined : SIDES[phase][side];
   // Down, the card follows only part of the way, so that it does not cover its buttons.
   const down = Math.max(0, offset.y) / 3;
   const moved = `translate(${String(offset.x)}px, ${String(down)}px) rotate(${String(offset.x / 24)}deg)`;
@@ -161,14 +169,14 @@ export function PracticeCard({
       <div className="practice-deck">
         {index < total - 1 && <div className="practice-next-card" aria-hidden="true" />}
         <article className={cardClass} style={dragging ? { transform: moved } : undefined} {...handlers}>
-          {/* What letting go here would say, clearer the nearer the card is to where it counts. */}
-          {offset.x !== 0 && (
+          {/* The button that letting go here would press, clearer the nearer the card is to where it counts. */}
+          {side !== undefined && named !== undefined && (
             <span
-              className={offset.x > 0 ? "practice-swipe practice-swipe-know" : "practice-swipe practice-swipe-dont"}
+              className={`practice-swipe practice-swipe-${side} practice-swipe-${named.look}`}
               style={{ opacity: Math.min(1, Math.abs(offset.x) / SWIPE_SIDEWAYS) }}
               aria-hidden="true"
             >
-              {offset.x > 0 ? "I know" : "I don't know"}
+              {named.name}
             </span>
           )}
           {/* Another element for the answer, so that it starts at its top after a sentence that was scrolled. */}
