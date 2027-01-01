@@ -419,7 +419,7 @@ describe("Swiping the practice card while the word is asked", () => {
     const sent = serve();
     openPage();
     await expectAsked("thimble");
-    swipe(80, 0);
+    swipe(120, 0);
     await expectJudging("thimble");
     await settle();
     expect(sent).toEqual([]);
@@ -429,7 +429,7 @@ describe("Swiping the practice card while the word is asked", () => {
     const sent = serve();
     openPage();
     await expectAsked("thimble");
-    swipe(-80, 0);
+    swipe(-120, 0);
     await expectNotKnown("thimble");
     await settle();
     expect(sent).toEqual([answerOf("thimble", "dont-know")]);
@@ -447,7 +447,7 @@ describe("Swiping the practice card while the word is asked", () => {
     expect(screen.queryByRole("button", { name: "Show the sentence" })).not.toBeInTheDocument();
     expect(sent).toEqual([]);
 
-    swipe(80, 0);
+    swipe(120, 0);
     await expectJudging("thimble");
     press("I was right");
     await expectAsked("abhors");
@@ -460,10 +460,10 @@ describe("Swiping the practice card while the word is asked", () => {
     await expectAsked("thimble");
     // Each twice: what is left of one drag does not add to the next.
     for (const [x, y] of [
-      [79, 0],
-      [79, 0],
-      [-79, 0],
-      [-79, 0],
+      [119, 0],
+      [119, 0],
+      [-119, 0],
+      [-119, 0],
       [0, 59],
       [0, 59],
     ] as const) {
@@ -527,13 +527,13 @@ describe("Swiping the practice card while the word is asked", () => {
     const sent = serve();
     openPage();
     await expectAsked("thimble");
-    swipe(100, 70);
+    swipe(140, 70);
     await expectJudging("thimble");
     expect(document.body.textContent).not.toContain(sentenceOf("thimble"));
     press("I was right");
 
     await expectAsked("abhors");
-    swipe(90, 150);
+    swipe(130, 150);
     await waitFor(() => {
       expect(card()).toHaveTextContent(sentenceOf("abhors"));
     });
@@ -546,16 +546,16 @@ describe("Swiping the practice card while the word is asked", () => {
     openPage();
     await expectAsked("thimble");
     const drag = grab();
-    drag.to(100, 0);
+    drag.to(140, 0);
     expect(placeOfCard().x).toBeGreaterThan(0);
     drag.cancel();
     await expectAsked("thimble");
     expect(sent).toEqual([]);
 
     // The card can be swiped again, from its place.
-    swipe(79, 0);
+    swipe(119, 0);
     await expectAsked("thimble");
-    swipe(80, 0);
+    swipe(120, 0);
     await expectJudging("thimble");
   });
 
@@ -563,13 +563,13 @@ describe("Swiping the practice card while the word is asked", () => {
     const sent = serve();
     openPage();
     await expectAsked("thimble");
-    swipe(80, 0, "mouse");
+    swipe(120, 0, "mouse");
     await expectJudging("thimble");
     expect(sent).toEqual([]);
     press("I was right");
 
     await expectAsked("abhors");
-    swipe(-80, 0, "mouse");
+    swipe(-120, 0, "mouse");
     await expectNotKnown("abhors");
     expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
     press("Next");
@@ -624,7 +624,7 @@ describe("Swiping the practice card while the word is asked", () => {
       for (const [x, y] of [
         [0, 60],
         [0, 200],
-        [90, 150],
+        [130, 150],
       ] as const) {
         swipe(x, y);
         await expectAsked(word, { sentence });
@@ -634,7 +634,7 @@ describe("Swiping the practice card while the word is asked", () => {
 
     // A word that has no sentence. The same card does take a swipe that says something.
     await expectNothingChanges("gossamer", false);
-    swipe(80, 0);
+    swipe(120, 0);
     await expectJudging("gossamer");
     press("I was right");
 
@@ -642,7 +642,7 @@ describe("Swiping the practice card while the word is asked", () => {
     await expectAsked("thimble");
     press("Show the sentence");
     await expectNothingChanges("thimble", true);
-    swipe(-80, 0);
+    swipe(-120, 0);
     await expectNotKnown("thimble");
     expect(sent).toEqual([answerOf("gossamer", "right"), answerOf("thimble", "dont-know", true)]);
   });
