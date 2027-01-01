@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1.1 Arrow keys: ↑ shows the sentence, ↓ does nothing, ← also acts as "Next"
+- [x] 1.1 Arrow keys: ↑ shows the sentence, ↓ does nothing, ← also acts as "Next"
   - Files: `app/web/src/useArrowKeys.ts`, `app/web/src/PracticeCard.tsx`
   - Tests: `app/web/test/PracticeKeys.test.tsx`, `app/web/test/PracticePage.test.tsx` (the arrow on the button)
   - Scenarios:

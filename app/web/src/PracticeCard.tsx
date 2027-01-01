@@ -136,13 +136,13 @@ export function PracticeCard({
       else if (sentenceOffered) showSentence();
     },
   });
-  // So does an arrow key: ← and → press the button on their side, and → also "Next".
+  // So does an arrow key: ← and → press the button on their side, or both "Next", and ↑ shows the sentence.
   const sides = {
     asking: { left: sayDontKnow, right: sayKnow },
     judging: { left: sayWrong, right: sayRight },
-    "dont-know": { right: goOn },
+    "dont-know": { left: goOn, right: goOn },
   }[phase];
-  useArrowKeys(busy ? {} : { ...sides, down: sentenceOffered ? showSentence : undefined });
+  useArrowKeys(busy ? {} : { ...sides, up: sentenceOffered ? showSentence : undefined });
   // Down, the card follows only part of the way, so that it does not cover its buttons.
   const down = Math.max(0, offset.y) / 3;
   const moved = `translate(${String(offset.x)}px, ${String(down)}px) rotate(${String(offset.x / 24)}deg)`;
@@ -194,7 +194,7 @@ export function PracticeCard({
         {sentenceOffered && (
           <button type="button" className="btn practice-wide" disabled={busy} onClick={showSentence}>
             <span>
-              <span aria-hidden="true">↓</span> Show the sentence
+              <span aria-hidden="true">↑</span> Show the sentence
             </span>
           </button>
         )}
