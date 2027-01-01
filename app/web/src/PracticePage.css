@@ -1,0 +1,46 @@
+/* The practice session page: the progress, the card with the word, and its buttons. */
+.practice { overflow-wrap: anywhere; }
+
+/* As high as the screen: the card takes the room that the progress and the buttons leave. */
+.practice-session { height: 100dvh; min-height: 440px; max-width: 760px; margin: auto; padding: calc(10px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 14px; overflow: hidden; }
+.practice-top { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
+
+/* The card, with the edge of the next one below it. */
+.practice-deck { position: relative; width: min(100%, 560px); height: 100%; max-height: 600px; place-self: center; }
+.practice-card, .practice-next-card { position: absolute; inset: 0 0 18px; border-radius: 26px; background: var(--paper); color: var(--paper-ink); }
+.practice-next-card { transform: translateY(16px) scale(0.94); opacity: 0.55; }
+.practice-card { display: flex; flex-direction: column; box-shadow: 0 6px 0 color-mix(in srgb, var(--mark-ink) 11%, transparent); user-select: none; -webkit-user-select: none; cursor: grab; transition: transform 0.2s ease-out; animation: practice-card-new 0.2s ease-out; }
+.practice-card-answer { animation: practice-card-answer 0.22s ease-out; }
+/* Every drag is the card's: the browser neither selects text nor scrolls with it, which useCardSwipe.ts does
+   instead. What scrolls needs this too, since a browser does not look at what is around that. */
+.practice-card, .practice-card-content { touch-action: none; }
+/* A card let go springs back. */
+.practice-card-dragged { cursor: grabbing; transition: none; }
+/* What the swipe says, on the side that the card is moved away from. */
+.practice-swipe { position: absolute; top: 20px; padding: 6px 16px; border-radius: var(--round); font-weight: 700; }
+.practice-swipe-know { left: 20px; background: var(--know); color: var(--on-know); }
+.practice-swipe-dont { right: 20px; background: var(--dont); color: var(--on-dont); }
+/* In the middle of the card. Content longer than the card scrolls, and what a swipe says stays in its place. */
+.practice-card-content { margin: auto 0; padding: 28px 26px; display: grid; gap: 16px; overflow: auto; scrollbar-width: thin; border-radius: inherit; }
+.practice-card h1 { font-size: clamp(40px, 12vw, 68px); }
+.practice-said { font-size: 15px; font-weight: 600; }
+.practice-sentence { font: 400 clamp(20px, 5vw, 25px) / 1.42 var(--read); }
+
+.practice-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(100%, 560px); justify-self: center; }
+.practice-buttons .btn { min-height: 58px; padding: 6px 10px; }
+.practice-buttons .practice-wide, .practice-buttons .msg.bad { grid-column: 1 / -1; }
+.practice-buttons .msg.bad { justify-self: center; }
+
+/* The result of an ended session: its sentence, the bar and the large counts, which wrap if they are too wide. */
+.practice-result { font: 400 24px/1.35 var(--read); }
+.practice-bar { height: 26px; }
+.practice-bar .practice-bar-right { background: var(--know); }
+.practice-bar .practice-bar-wrong { background: var(--dont); }
+.practice-bar .practice-bar-dont-know { background: repeating-linear-gradient(45deg, var(--dont) 0 6px, transparent 6px 11px); }
+.practice-counts { display: flex; flex-wrap: wrap; gap: 14px clamp(20px, 6vw, 30px); }
+.practice-counts div { display: flex; flex-direction: column-reverse; }
+.practice-counts dt { font-size: 15px; }
+.practice-counts dd { font: 500 46px/1 var(--read); }
+
+@keyframes practice-card-new{ from { transform: translateY(16px) scale(0.94); } }
+@keyframes practice-card-answer { from { transform: translateY(22px); opacity: 0; } }

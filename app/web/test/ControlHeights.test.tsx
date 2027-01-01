@@ -199,10 +199,10 @@ describe("Control heights on a phone", () => {
   it("Scenario: Practice controls are 44px high on a phone", async () => {
     // Before the answer, and with the meaning shown for a word the user says they know.
     const close = openApp(PRACTICE_PAGE);
-    expect(await screen.findByRole("button", { name: "Got it" })).toBeInTheDocument();
-    for (const name of ["Hint", "Don't know", "End Practice"]) expect(button(name)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "I know" })).toBeInTheDocument();
+    for (const name of ["Show the sentence", "I don't know", "End Practice"]) expect(button(name)).toBeInTheDocument();
     expect(lowControls()).toEqual([]);
-    await userEvent.click(button("Got it"));
+    await userEvent.click(button("I know"));
     expect(screen.getByText(/thimble-translated/)).toBeInTheDocument();
     for (const name of ["I was right", "I was wrong", "End Practice"]) expect(button(name)).toBeInTheDocument();
     expect(lowControls()).toEqual([]);
@@ -210,7 +210,7 @@ describe("Control heights on a phone", () => {
 
     // With the meaning shown for a word they do not know, and then the result.
     openApp(PRACTICE_PAGE);
-    await userEvent.click(await screen.findByRole("button", { name: "Don't know" }));
+    await userEvent.click(await screen.findByRole("button", { name: "I don't know" }));
     expect(screen.getByText(/thimble-translated/)).toBeInTheDocument();
     await waitFor(() => {
       expect(button("Next")).toBeEnabled();

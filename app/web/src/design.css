@@ -85,8 +85,3 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 4px; padd
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
-
-/* Only until every page is in the design: keeps a page that has no class on its <main> usable.
-   The change that restyles the last page removes this block. */
-main:not([class]) { max-width: 1080px; margin: auto; padding: 18px 20px 56px; }
-main:not([class]) :is(h1, h2, p, form, ul, table) { margin-block: 0.6em; }

@@ -497,7 +497,7 @@ describe("The list of sets on the Practice page", () => {
     await untilSets(["Evening"]);
     await user.click(controlOf("Evening", "Practise"));
     await screen.findByText("1 of 4");
-    await user.click(button("Got it"));
+    await user.click(button("I know"));
     await user.click(button("I was right"));
     await screen.findByText("2 of 4");
     closeFirst();
