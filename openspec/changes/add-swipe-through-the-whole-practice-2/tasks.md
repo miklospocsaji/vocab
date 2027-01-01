@@ -39,7 +39,7 @@
     - Card with a long sentence still takes sideways swipes
   - Taken out of `PracticeSwipe.test.tsx`, since sideways swipes now work with the answer: "Sideways swipe with the answer does nothing".
   - Down still shows the sentence after this task, and up does not yet. The existing tests for that, and those of the scenarios that 1.3 takes over, stay as they are and pass before and after this task.
-- [ ] 1.3 Swiping up replaces down for the sentence, and on a long card only from its end
+- [x] 1.3 Swiping up replaces down for the sentence, and on a long card only from its end
   - Depends on 1.2: its scenarios judge answers by swiping sideways.
   - Files: `app/web/src/useCardSwipe.ts`, `app/web/src/PracticeCard.tsx`
   - Tests: `app/web/test/PracticeSwipe.test.tsx`

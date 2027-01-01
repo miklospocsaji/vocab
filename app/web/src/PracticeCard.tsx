@@ -144,16 +144,15 @@ export function PracticeCard({
   const { scroller, dragging, offset, side, handlers } = useCardSwipe({
     step: busy ? undefined : phase,
     onSwipe: (direction) => {
-      if (direction !== "down") sides[direction]();
+      if (direction !== "up") sides[direction]();
       else if (sentenceOffered) showSentence();
     },
   });
-  // So does an arrow key, where ↑ shows the sentence.
+  // So does an arrow key.
   useArrowKeys(busy ? {} : { ...sides, up: sentenceOffered ? showSentence : undefined });
   const named = side === undefined ? undefined : SIDES[phase][side];
-  // Down, the card follows only part of the way, so that it does not cover its buttons.
-  const down = Math.max(0, offset.y) / 3;
-  const moved = `translate(${String(offset.x)}px, ${String(down)}px) rotate(${String(offset.x / 24)}deg)`;
+  // Up and down, the card follows only part of the way, so that it covers neither the progress nor its buttons.
+  const moved = `translate(${String(offset.x)}px, ${String(offset.y / 3)}px) rotate(${String(offset.x / 24)}deg)`;
   const cardClass = `card practice-card${phase === "asking" ? "" : " practice-card-answer"}${dragging ? " practice-card-dragged" : ""}`;
   return (
     <>

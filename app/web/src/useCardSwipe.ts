@@ -4,17 +4,30 @@ import { useRef, useState, type PointerEvent } from "react";
 
 /** How far a drag must have gone, in px, to be a swipe; the limits themselves count. */
 export const SWIPE_SIDEWAYS = 120;
-const SWIPE_DOWN = 60;
+const SWIPE_UP = 60;
 
 type Point = { x: number; y: number };
 type Side = "left" | "right";
-type Direction = Side | "down";
+type Direction = Side | "up";
 
 /** The pointer that holds the card, where it went down, and the content under it with how far it was scrolled then. */
 type Held = { pointerId: number; from: Point; content: HTMLElement | null; scrolledFrom: number };
 
-/** How far a drag that can be a swipe has gone, and whether it began in content that was scrolled. */
-type Drag = Point & { scrolled: boolean };
+/**
+ * How far a drag that can be a swipe has gone, and whether it began with the content at its top and at its
+ * end. Content that fits in the card is at both.
+ */
+type Drag = Point & { fromTop: boolean; fromEnd: boolean };
+
+/** Whether there is nothing left to scroll down to. The two heights are rounded, and `scrollTop` is not. */
+function isAtEnd({ scrollHeight, clientHeight, scrollTop }: HTMLElement): boolean {
+  return scrollHeight - clientHeight - scrollTop <= 1;
+}
+
+/** How far the card itself goes up or down: not at all in a drag that scrolls its content that way. */
+function liftOf({ y, fromTop, fromEnd }: Drag): number {
+  return (y < 0 ? fromEnd : fromTop) ? y : 0;
+}
 
 /** The side that a drag goes to, however far, unless it moved further up or down. */
 function sideOf({ x, y }: Point): Side | undefined {
@@ -22,11 +35,11 @@ function sideOf({ x, y }: Point): Side | undefined {
   return x > 0 ? "right" : "left";
 }
 
-/** The direction that a drag moved furthest in, if it went far enough that way. */
+/** The direction that a drag moved furthest in, if it went far enough that way. Down is no swipe. */
 function directionOf(moved: Point): Direction | undefined {
   const side = sideOf(moved);
   if (side !== undefined) return Math.abs(moved.x) >= SWIPE_SIDEWAYS ? side : undefined;
-  return moved.y >= SWIPE_DOWN ? "down" : undefined;
+  return moved.y <= -SWIPE_UP ? "up" : undefined;
 }
 
 /**
@@ -41,8 +54,8 @@ function directionOf(moved: Point): Direction | undefined {
  *
  * `dragging` says whether the card is held, and `offset` how far it is to be moved: right and down are
  * positive. `side` is where it goes while it is further to a side than up or down. `onSwipe` is called when
- * the card is let go, by the place where that happens. A drag down in content that was scrolled only
- * scrolls it back.
+ * the card is let go, by the place where that happens. A drag up that began before the content's end only
+ * scrolls it, also when it gets there.
  */
 export function useCardSwipe({
   step,
@@ -70,7 +83,7 @@ export function useCardSwipe({
   return {
     scroller,
     dragging: drag !== null,
-    offset: { x: drag?.x ?? 0, y: drag === null || drag.scrolled ? 0 : drag.y },
+    offset: { x: drag?.x ?? 0, y: drag === null ? 0 : liftOf(drag) },
     side: drag === null ? undefined : sideOf(drag),
     handlers: {
       onPointerDown: (event: PointerEvent) => {
@@ -86,7 +99,9 @@ export function useCardSwipe({
           content,
           scrolledFrom,
         };
-        if (step !== undefined) setDrag({ x: 0, y: 0, scrolled: scrolledFrom > 0 });
+        if (step !== undefined) {
+          setDrag({ x: 0, y: 0, fromTop: scrolledFrom <= 0, fromEnd: content === null || isAtEnd(content) });
+        }
         // So a mouse that leaves the card still drags it.
         event.currentTarget.setPointerCapture(event.pointerId);
       },
@@ -105,7 +120,7 @@ export function useCardSwipe({
         drop(event);
         if (drag === null) return;
         const direction = directionOf({ x: event.clientX - from.x, y: event.clientY - from.y });
-        if (direction === undefined || (direction === "down" && drag.scrolled)) return;
+        if (direction === undefined || (direction === "up" && !drag.fromEnd)) return;
         onSwipe(direction);
       },
       // The device took the pointer away, so nothing was let go.
