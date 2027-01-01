@@ -142,14 +142,14 @@ With the answer, the card SHALL show "In <book>", or "In <book> and <book>", wit
 - **THEN** the line of books is added to the card
 
 ### Requirement: Practice card is answered by swiping
-While the word is asked, the card SHALL follow a finger or a mouse drag and show "I know" when moved right and "I don't know" when moved left. When let go, 80px or more right SHALL act as "I know", 80px or more left as "I don't know", and 60px or more down as "Show the sentence", by the direction moved furthest. Any other drag SHALL spring back and do nothing. With the answer, only a swipe down SHALL work.
+While the word is asked, the card SHALL follow a finger or a mouse drag and show "I know" when moved right and "I don't know" when moved left. When let go, 120px or more right SHALL act as "I know", 120px or more left as "I don't know", and 60px or more down as "Show the sentence", by the direction moved furthest. Any other drag SHALL spring back and do nothing. With the answer, only a swipe down SHALL work.
 
 #### Scenario: Swipe right says I know
-- **WHEN** a word is asked and a signed-in user drags the card 80px to the right and lets go
+- **WHEN** a word is asked and a signed-in user drags the card 120px to the right and lets go
 - **THEN** the meaning is shown with "I was wrong" and "I was right", and no answer is sent yet
 
 #### Scenario: Swipe left says I don't know
-- **WHEN** a word is asked and a signed-in user drags the card 80px to the left and lets go
+- **WHEN** a word is asked and a signed-in user drags the card 120px to the left and lets go
 - **THEN** one "don't know" answer is sent, and the meaning is shown with "Next"
 
 #### Scenario: Swipe down shows the sentence as a hint
@@ -157,7 +157,7 @@ While the word is asked, the card SHALL follow a finger or a mouse drag and show
 - **THEN** the sentence was shown while the word was still asked, and the answer is sent with the hint as used
 
 #### Scenario: Shorter swipe springs back
-- **WHEN** a word is asked and a signed-in user drags the card 79px to a side, or 59px down, and lets go
+- **WHEN** a word is asked and a signed-in user drags the card 119px to a side, or 59px down, and lets go
 - **THEN** the card is back in its place, no sentence and no meaning is shown, and no answer is sent
 
 #### Scenario: Moving card shows what the swipe says
@@ -169,15 +169,15 @@ While the word is asked, the card SHALL follow a finger or a mouse drag and show
 - **THEN** the card is back in its place, and the word is still asked
 
 #### Scenario: Slanting swipe goes the way it moved furthest
-- **WHEN** a word with a sentence is asked, and a signed-in user drags the card 100px right and 70px down and lets go, and on another word 90px right and 150px down
+- **WHEN** a word with a sentence is asked, and a signed-in user drags the card 140px right and 70px down and lets go, and on another word 130px right and 150px down
 - **THEN** the first drag acts as "I know", and the second only shows the sentence
 
 #### Scenario: Interrupted swipe answers nothing
-- **WHEN** a word is asked, a signed-in user has dragged the card 100px to the right, and the device cancels the touch before the finger is lifted
+- **WHEN** a word is asked, a signed-in user has dragged the card 140px to the right, and the device cancels the touch before the finger is lifted
 - **THEN** the card is back in its place, and the word is still asked
 
 #### Scenario: Mouse swipes like a finger
-- **WHEN** a signed-in user drags the card with a mouse 80px right on one word, 80px left on another, and 60px down on a third that has a sentence
+- **WHEN** a signed-in user drags the card with a mouse 120px right on one word, 120px left on another, and 60px down on a third that has a sentence
 - **THEN** each does the same as with a finger
 
 #### Scenario: Swipe down without a sentence to show does nothing
@@ -201,7 +201,7 @@ While the word is asked, the card SHALL follow a finger or a mouse drag and show
 - **THEN** the drags scroll the answer without showing the sentence and without scrolling the page, and only the last swipe shows the sentence
 
 #### Scenario: Card with a long sentence still takes sideways swipes
-- **WHEN** on a 390 × 844 touch screen a word is asked, its shown sentence is longer than the card, and a signed-in user scrolls the card to its end and then swipes 80px to the right
+- **WHEN** on a 390 × 844 touch screen a word is asked, its shown sentence is longer than the card, and a signed-in user scrolls the card to its end and then swipes 120px to the right
 - **THEN** the sentence can be read to its end, and the swipe acts as "I know"
 
 ### Requirement: Practice page is answered with the arrow keys

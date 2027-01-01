@@ -26,7 +26,7 @@
   - Scenarios: Swipe right says I know; Swipe left says I don't know; Swipe down shows the sentence as a hint; Shorter swipe springs back; Moving card shows what the swipe says; Card moved back before letting go answers nothing; Slanting swipe goes the way it moved furthest; Interrupted swipe answers nothing; Mouse swipes like a finger; Swipe down without a sentence to show does nothing
   - Files: app/web/src/useCardSwipe.ts, app/web/src/PracticeCard.tsx, app/web/src/PracticePage.css
   - Tests: app/web/test/PracticeSwipe.test.tsx
-  - Notes: pointer events, for touch and mouse alike, in a hook that knows nothing of answers; a swipe calls what the button calls. 80px and 60px themselves count, and the place where the card is let go decides. The card's text must not be selected by a mouse drag. No motion under `prefers-reduced-motion`. What a swipe does with the answer, and scrolling, come in 1.5.
+  - Notes: pointer events, for touch and mouse alike, in a hook that knows nothing of answers; a swipe calls what the button calls. 120px and 60px themselves count, and the place where the card is let go decides. The card's text must not be selected by a mouse drag. No motion under `prefers-reduced-motion`. What a swipe does with the answer, and scrolling, come in 1.5.
 
 - [ ] 1.5 Swiping with the answer, while saving and in a card that scrolls
   - Depends on: 1.3, 1.4

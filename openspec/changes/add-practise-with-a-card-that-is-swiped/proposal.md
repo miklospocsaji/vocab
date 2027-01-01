@@ -43,7 +43,8 @@ Practising works, but the session page still has its first, plain look: a word w
 
 ### Choices the issue leaves open
 
-- **The limits themselves count:** exactly 80px sideways or 60px down is a swipe, since the issue says "from". The prototype asks for more than that.
+- **A sideways swipe counts from 120px**, not from the issue's and the prototype's shorter distance: the owner tried that at acceptance and found it too small to make a decision with. Down stays at 60px.
+- **The limits themselves count:** exactly 120px sideways or 60px down is a swipe, since the issue says "from".
 - **A slanting swipe goes in the direction moved furthest.** The issue gives two limits that can both be passed. This way the result is what the movement looks like.
 - **The place where the card is let go decides**, so a user who changes their mind can move it back.
 - **A longer answer scrolls first:** dragging down in a card that is scrolled down scrolls it back up. Only from its top does it show the sentence. Otherwise a user could not scroll back without showing the sentence.
