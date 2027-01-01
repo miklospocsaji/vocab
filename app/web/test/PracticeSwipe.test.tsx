@@ -42,25 +42,26 @@ const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /**
- * The API with a session of these words, which stores every answer, once `ready` if that is given;
- * returns the answers that were sent.
+ * The API with a session of these words, which stores every answer, once `ready` if that is given, or
+ * with `failFirst` only when it is sent again; returns the answers that were sent.
  */
 function serve(
   words: readonly PracticeSessionWord[] = WORDS,
-  { ready = Promise.resolve() }: { ready?: Promise<void> } = {},
+  { ready = Promise.resolve(), failFirst = false }: { ready?: Promise<void>; failFirst?: boolean } = {},
 ): AnswerPracticeWordRequest[] {
   const sent: AnswerPracticeWordRequest[] = [];
+  const accepted: AnswerPracticeWordRequest[] = [];
   const state = () => {
-    const count = (result: string): number => sent.filter((a) => a.result === result).length;
+    const count = (result: string): number => accepted.filter((a) => a.result === result).length;
     return {
-      endedAt: sent.length === words.length ? STARTED_AT + 60_000 : null,
+      endedAt: accepted.length === words.length ? STARTED_AT + 60_000 : null,
       result: {
         words: words.length,
-        answered: sent.length,
+        answered: accepted.length,
         right: count("right"),
         wrong: count("wrong"),
         dontKnow: count("dont-know"),
-        hints: sent.filter((a) => a.hintUsed).length,
+        hints: accepted.filter((a) => a.hintUsed).length,
       },
     };
   };
@@ -79,7 +80,10 @@ function serve(
       }
       if (request === `POST ${SESSION_PATH}/answers`) {
         const answer = AnswerPracticeWordRequest.parse(JSON.parse(typeof init?.body === "string" ? init.body : "null"));
+        const first = !sent.some((a) => a.wordId === answer.wordId);
         sent.push(answer);
+        if (failFirst && first) return Promise.resolve(json({ message: "The database is away" }, 500));
+        accepted.push(answer);
         const stored = { ...answer, answeredAt: STARTED_AT + 30_000 };
         return ready.then(() => json(AnswerPracticeWordResponse.parse({ answer: stored, session: state() })));
       }
@@ -318,10 +322,10 @@ function isVisible(el: Element): boolean {
   return true;
 }
 
-/** Which of the two answers can be read on the card itself. */
+/** Which of the buttons that a sideways swipe acts as are named on the card itself. */
 function saidOnCard(): string[] {
   const textOf = (el: Element): string => el.textContent.replaceAll(/[←→]/g, "").trim();
-  return ["I know", "I don't know"].filter((text) =>
+  return ["I know", "I don't know", "I was right", "I was wrong", "Next"].filter((text) =>
     [...card().querySelectorAll("*")].some(
       (el) => textOf(el) === text && isVisible(el) && ![...el.children].some((child) => textOf(child) === text),
     ),
@@ -481,45 +485,89 @@ describe("Swiping the practice card while the word is asked", () => {
     for (const device of ["touch", "mouse"] as const) {
       const sent = serve();
       const close = openPage();
+      /** Drags the card to both sides, and back to its place before it is let go. */
+      const expectSaid = async (right: string, left: string): Promise<void> => {
+        const requests = vi.mocked(fetch).mock.calls.length;
+        const drag = grab(device);
+        drag.to(40, 0);
+        const near = placeOfCard().x;
+        expect(near).toBeGreaterThan(0);
+        expect(saidOnCard()).toEqual([right]);
+        drag.to(120, 0);
+        expect(placeOfCard().x).toBeGreaterThan(near);
+        expect(saidOnCard()).toEqual([right]);
+
+        drag.to(-40, 0);
+        const nearLeft = placeOfCard().x;
+        expect(nearLeft).toBeLessThan(0);
+        expect(saidOnCard()).toEqual([left]);
+        drag.to(-120, 0);
+        expect(placeOfCard().x).toBeLessThan(nearLeft);
+        expect(saidOnCard()).toEqual([left]);
+
+        // Nothing is answered before the card is let go.
+        await settle();
+        expect(saidOnCard()).toEqual([left]);
+        expect(vi.mocked(fetch).mock.calls).toHaveLength(requests);
+        drag.to(0, 0);
+        drag.letGo();
+      };
       await expectAsked("thimble");
-      const drag = grab(device);
-      drag.to(40, 0);
-      const near = placeOfCard().x;
-      expect(near).toBeGreaterThan(0);
-      expect(saidOnCard()).toEqual(["I know"]);
-      drag.to(120, 0);
-      expect(placeOfCard().x).toBeGreaterThan(near);
-      expect(saidOnCard()).toEqual(["I know"]);
+      await expectSaid("I know", "I don't know");
+      await expectAsked("thimble");
 
-      drag.to(-40, 0);
-      const nearLeft = placeOfCard().x;
-      expect(nearLeft).toBeLessThan(0);
-      expect(saidOnCard()).toEqual(["I don't know"]);
-      drag.to(-120, 0);
-      expect(placeOfCard().x).toBeLessThan(nearLeft);
-      expect(saidOnCard()).toEqual(["I don't know"]);
-
-      // Nothing is answered before the card is let go.
-      await settle();
-      expect(screen.getByRole("button", { name: "I know" })).toBeEnabled();
-      expect(document.body.textContent).not.toContain("-translated");
+      await answerWith("I know", "thimble");
+      await expectSaid("I was right", "I was wrong");
+      await expectJudging("thimble");
       expect(sent).toEqual([]);
+      press("I was right");
+
+      await expectAsked("abhors");
+      await answerWith("I don't know", "abhors");
+      await expectSaid("Next", "Next");
+      await expectNotKnown("abhors");
+      expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
       close();
     }
+  });
+
+  it("Scenario: Card moved further up than sideways names no answer", async () => {
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    const drag = grab();
+    drag.to(130, -100);
+    expect(saidOnCard()).toEqual(["I know"]);
+    drag.to(130, -150);
+    expect(saidOnCard()).toEqual([]);
+    drag.to(-130, -100);
+    expect(saidOnCard()).toEqual(["I don't know"]);
+    drag.to(-130, -150);
+    expect(saidOnCard()).toEqual([]);
+    await settle();
+    expect(sent).toEqual([]);
   });
 
   it("Scenario: Card moved back before letting go answers nothing", async () => {
     const sent = serve();
     openPage();
+    const moveBack = (): void => {
+      const drag = grab();
+      drag.to(120, 0);
+      const far = placeOfCard().x;
+      expect(far).toBeGreaterThan(0);
+      drag.to(10, 0);
+      expect(placeOfCard().x).toBeLessThan(far);
+      drag.letGo();
+    };
     await expectAsked("thimble");
-    const drag = grab();
-    drag.to(120, 0);
-    const far = placeOfCard().x;
-    expect(far).toBeGreaterThan(0);
-    drag.to(10, 0);
-    expect(placeOfCard().x).toBeLessThan(far);
-    drag.letGo();
+    moveBack();
     await expectAsked("thimble");
+
+    await answerWith("I know", "thimble");
+    moveBack();
+    await settle();
+    await expectJudging("thimble");
     expect(sent).toEqual([]);
   });
 
@@ -557,6 +605,17 @@ describe("Swiping the practice card while the word is asked", () => {
     await expectAsked("thimble");
     swipe(120, 0);
     await expectJudging("thimble");
+
+    const judging = grab();
+    judging.to(140, 0);
+    expect(placeOfCard().x).toBeGreaterThan(0);
+    judging.cancel();
+    await settle();
+    await expectJudging("thimble");
+    expect(sent).toEqual([]);
+    swipe(120, 0);
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "right")]);
   });
 
   it("Scenario: Mouse swipes like a finger", async () => {
@@ -683,41 +742,188 @@ describe("Swiping the practice card with the answer", () => {
     }
   });
 
-  it("Scenario: Sideways swipe with the answer does nothing", async () => {
-    for (const device of ["touch", "mouse"] as const) {
-      const sent = serve();
-      const close = openPage();
-      const expectNothingChanges = async (): Promise<void> => {
-        const before = pageNow();
-        // The last two also pass the limit down, but they went sideways furthest.
-        for (const [x, y] of [
-          [200, 0],
-          [-200, 0],
-          [200, 150],
-          [-200, 150],
-        ] as const) {
-          const drag = grab(device);
-          drag.to(x, y);
-          // The word is no longer asked, so the card does not offer to answer it.
-          expect(saidOnCard()).toEqual([]);
-          drag.letGo();
-          await settle();
-          expect(pageNow()).toEqual(before);
-          await expectInPlace();
-        }
-      };
-      await expectAsked("thimble");
-      await answerWith("I know", "thimble");
-      await expectNothingChanges();
-      expect(sent).toEqual([]);
-      press("I was right");
+  /** Swipes this far to a side after "I know", which sends this result and moves on once that is stored. */
+  async function expectJudgedBySwipe(x: number, result: string): Promise<void> {
+    const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
+    const sent = serve(WORDS, { ready });
+    openPage();
+    await expectAsked("thimble");
+    await answerWith("I know", "thimble");
+    swipe(x, 0);
+    await settle();
+    expect(sent).toEqual([answerOf("thimble", result)]);
+    expect(screen.getByRole("heading", { name: "thimble" })).toBeInTheDocument();
+    store(undefined);
+    await expectAsked("abhors");
+    expect(sent).toHaveLength(1);
+  }
 
+  it("Scenario: Swipe right says I was right", async () => {
+    await expectJudgedBySwipe(120, "right");
+  });
+
+  it("Scenario: Swipe left says I was wrong", async () => {
+    await expectJudgedBySwipe(-120, "wrong");
+  });
+
+  it("Scenario: Swipe to either side goes on with Next", async () => {
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    await answerWith("I don't know", "thimble");
+    swipe(-120, 0);
+    await expectAsked("abhors");
+    await answerWith("I don't know", "abhors");
+    swipe(120, 0);
+    await expectAsked("brisk");
+    expect(sent).toEqual([answerOf("thimble", "dont-know"), answerOf("abhors", "dont-know")]);
+  });
+
+  it("Scenario: Whole session is swiped to its result", async () => {
+    const sent = serve(WORDS.slice(0, 3));
+    openPage();
+    await expectAsked("thimble");
+    swipe(120, 0);
+    await expectJudging("thimble");
+    swipe(120, 0);
+    await expectAsked("abhors");
+    swipe(120, 0);
+    await expectJudging("abhors");
+    swipe(-120, 0);
+    await expectAsked("brisk");
+    swipe(-120, 0);
+    await expectNotKnown("brisk");
+    swipe(-120, 0);
+    expect(await screen.findByText("3 of 3 words: 1 right, 1 wrong, 1 don't know, 0 hints")).toBeInTheDocument();
+    expect(sent).toHaveLength(3);
+  });
+
+  it("Scenario: Swipe sends a failed answer again", async () => {
+    // The page's clock, which a test can put forward.
+    const now = performance.now.bind(performance);
+    let later = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now() + later);
+    for (const { say, name, result, hintUsed, x } of [
+      { say: ["Show the sentence", "I know", "I was right"], name: "I was right", result: "right", hintUsed: true, x: 120 },
+      { say: ["I know", "I was right"], name: "I was right", result: "right", hintUsed: false, x: 120 },
+      { say: ["Show the sentence", "I don't know"], name: "Next", result: "dont-know", hintUsed: true, x: -120 },
+      { say: ["I don't know"], name: "Next", result: "dont-know", hintUsed: false, x: 120 },
+    ]) {
+      const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
+      const sent = serve(WORDS, { ready, failFirst: true });
+      const close = openPage();
+      await expectAsked("thimble");
+      for (const button of say) press(button);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Saving failed. Try again.");
+      expect(sent).toEqual([answerOf("thimble", result, hintUsed)]);
+      // Neither the time that passes now nor the sentence shown now counts for the answer.
+      later += 5_000;
+      if (!hintUsed) press("Show the sentence");
+
+      swipe(x, 0);
+      await settle();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(screen.getByRole("heading", { name: "thimble" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+      store(undefined);
       await expectAsked("abhors");
-      await answerWith("I don't know", "abhors");
-      await expectNothingChanges();
-      expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
+      expect(sent).toHaveLength(2);
       close();
     }
+  });
+
+  it("Scenario: One swipe does not also judge the answer", async () => {
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    const drag = grab();
+    drag.to(120, 0);
+    drag.to(400, 0);
+    drag.letGo();
+    await expectJudging("thimble");
+    await settle();
+    await expectJudging("thimble");
+    expect(sent).toEqual([]);
+
+    swipe(120, 0);
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "right")]);
+  });
+
+  it("Scenario: Drag counts only for the step it began in", async () => {
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    const drag = grab();
+    drag.to(140, 0);
+    fireEvent.keyDown(document.body, { key: "ArrowRight", code: "ArrowRight" });
+    fireEvent.keyUp(document.body, { key: "ArrowRight", code: "ArrowRight" });
+    expect(await screen.findByRole("button", { name: "I was right" })).toBeEnabled();
+    // A finger never holds quite still. Letting go would say nothing now, so the card must not promise it.
+    drag.to(141, 0);
+    expect(saidOnCard()).not.toContain("I was right");
+    drag.letGo();
+    await settle();
+    await expectJudging("thimble");
+    expect(sent).toEqual([]);
+
+    // A drag that begins at this step does count for it.
+    swipe(120, 0);
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "right")]);
+  });
+
+  it("Scenario: Drag counts only for the step it began in (after I don't know)", async () => {
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    const drag = grab();
+    drag.to(-140, 0);
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", code: "ArrowLeft" });
+    fireEvent.keyUp(document.body, { key: "ArrowLeft", code: "ArrowLeft" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    });
+    drag.to(-141, 0);
+    expect(saidOnCard()).not.toContain("Next");
+    drag.letGo();
+    await settle();
+    await expectNotKnown("thimble");
+
+    swipe(-120, 0);
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "dont-know")]);
+  });
+
+  it("Scenario: Drag begun while saving does nothing once it is stored", async () => {
+    const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
+    const sent = serve(WORDS, { ready });
+    openPage();
+    await expectAsked("thimble");
+    press("I don't know");
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    const drag = grab();
+    drag.to(-60, 0);
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    store(undefined);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    });
+    const before = pageNow();
+    drag.to(-140, 0);
+    expect(saidOnCard()).toEqual([]);
+    drag.letGo();
+    await settle();
+    await expectNotKnown("thimble");
+    expect(pageNow()).toEqual(before);
+
+    // A drag that begins now does go on.
+    swipe(-140, 0);
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "dont-know")]);
   });
 
   it("Scenario: Swipe while saving does nothing", async () => {
@@ -796,6 +1002,22 @@ describe("Swiping a practice card that scrolls", () => {
     await expectJudging("thimble");
     expectPageNotScrolled();
     expect(sent).toEqual([]);
+  });
+
+  it("Scenario: Sideways swipe counts although the card scrolled", async () => {
+    setPhone();
+    layOutCard((text) => (text.includes("-translated") ? 400 : 0));
+    const sent = serve();
+    openPage();
+    await expectAsked("thimble");
+    await answerWith("I know", "thimble");
+    expect(cardScrolledTo()).toBe(0);
+    const drag = grab();
+    drag.to(130, -40);
+    expect(cardScrolledTo()).toBeGreaterThan(0);
+    drag.letGo();
+    await expectAsked("abhors");
+    expect(sent).toEqual([answerOf("thimble", "right")]);
   });
 
   it("Scenario: Card with a long sentence still takes sideways swipes", async () => {
