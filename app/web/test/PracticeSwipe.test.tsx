@@ -5,7 +5,7 @@ import {
   WordLookupsResponse,
   type PracticeSessionWord,
 } from "@vocab/contracts";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, isInaccessible, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
@@ -25,6 +25,7 @@ const SET_ID = "22222222-2222-4222-8222-222222222222";
 const SESSION_ID = "33333333-3333-4333-8333-333333333333";
 const SESSION_PATH = `/trajectories/${TRAJECTORY_ID}/practice-sessions/${SESSION_ID}`;
 const STARTED_AT = Date.UTC(2026, 0, 2);
+const BOOK = "The Moonstone";
 
 const sentenceOf = (word: string): string => `A sentence with ${word} there.`;
 
@@ -42,18 +43,20 @@ const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /**
- * The API with a session of these words, which stores every answer, once `ready` if that is given, or
- * with `failFirst` only when it is sent again; returns the answers that were sent. Ending the session
- * fails, once `endFails` resolves.
+ * The API with a session of these words, which stores every answer, once `ready` if that is given, but
+ * fails the first `failures` times that a word's answer is sent; returns the answers that were sent.
+ * Ending the session fails, once `endFails` resolves. Every word was looked up in `book`, if that is given.
  */
 function serve(
   words: readonly PracticeSessionWord[] = WORDS,
   {
     ready = Promise.resolve(),
-    failFirst = false,
+    failures = 0,
     endFails = Promise.resolve(),
-  }: { ready?: Promise<void>; failFirst?: boolean; endFails?: Promise<void> } = {},
+    book,
+  }: { ready?: Promise<void>; failures?: number; endFails?: Promise<void>; book?: string } = {},
 ): AnswerPracticeWordRequest[] {
+  const lookups = book === undefined ? [] : [{ id: "l1", sentence: null, bookTitle: book, lookedUpAt: STARTED_AT }];
   const sent: AnswerPracticeWordRequest[] = [];
   const accepted: AnswerPracticeWordRequest[] = [];
   const state = () => {
@@ -78,16 +81,16 @@ function serve(
       const request = `${init?.method ?? "GET"} ${path}`;
       if (path.endsWith("/config.json")) return Promise.resolve(json(CONFIG));
       if (path.endsWith("/me")) return Promise.resolve(json({ userId: "u", email: "a@b.co" }));
-      if (path.endsWith("/lookups")) return Promise.resolve(json(WordLookupsResponse.parse({ lookups: [] })));
+      if (path.endsWith("/lookups")) return Promise.resolve(json(WordLookupsResponse.parse({ lookups })));
       if (request === `GET ${SESSION_PATH}`) {
         const session = { id: SESSION_ID, setId: SET_ID, startedAt: STARTED_AT, words, ...state() };
         return Promise.resolve(json(PracticeSession.parse(session)));
       }
       if (request === `POST ${SESSION_PATH}/answers`) {
         const answer = AnswerPracticeWordRequest.parse(JSON.parse(typeof init?.body === "string" ? init.body : "null"));
-        const first = !sent.some((a) => a.wordId === answer.wordId);
         sent.push(answer);
-        if (failFirst && first) return Promise.resolve(json({ message: "The database is away" }, 500));
+        if (sent.filter((a) => a.wordId === answer.wordId).length <= failures)
+          return Promise.resolve(json({ message: "The database is away" }, 500));
         accepted.push(answer);
         const stored = { ...answer, answeredAt: STARTED_AT + 30_000 };
         return ready.then(() => json(AnswerPracticeWordResponse.parse({ answer: stored, session: state() })));
@@ -135,7 +138,7 @@ function scrollsDown(el: Element): boolean {
   return /^(auto|scroll)$/.test(overflowY === "" ? (overflow.split(" ").at(-1) ?? "") : overflowY);
 }
 
-const scrollerInCard = (): Element | undefined => [card(), ...card().querySelectorAll("*")].find(scrollsDown);
+const scrollerInCard = (): Element | undefined => [...document.querySelectorAll("article, article *")].find(scrollsDown);
 
 /** Where each element is scrolled to, and which of them have yet to tell the page with a `scroll` event. */
 const scrolledTo = new Map<Element, number>();
@@ -215,16 +218,15 @@ type Drag = {
 };
 
 /**
- * Puts a finger or the mouse on the card's word. As in a browser, a captured pointer's events go to the
+ * Puts a finger or the mouse on the card's word, or on `start` instead. As in a browser, a captured pointer's events go to the
  * element that captured it. Otherwise a finger's go to where it went down, and those of the mouse, once
  * it has moved, to what is under it: here the page beside the card, as after a quick movement.
  * Where `touch-action` lets the browser scroll the way a finger starts, the browser takes the pointer
  * away soon after it moved, and the finger scrolls the card until it is lifted, and the page with what is
  * left once the card cannot scroll any further.
  */
-function grab(device: Device = "touch"): Drag {
+function grab(device: Device = "touch", start: Element = screen.getByRole("heading", { level: 1 })): Drag {
   captured = undefined;
-  const start = screen.getByRole("heading", { level: 1 });
   // As the styles are when the finger comes down: what changes later counts for the next one.
   const takes = device === "touch" ? browserTakes(start) : () => false;
   const scroller = scrollerInCard();
@@ -293,8 +295,8 @@ function grab(device: Device = "touch"): Drag {
   };
 }
 
-function swipe(x: number, y: number, device: Device = "touch"): void {
-  const drag = grab(device);
+function swipe(x: number, y: number, device: Device = "touch", start?: Element): void {
+  const drag = grab(device, start);
   drag.to(x, y);
   drag.letGo();
 }
@@ -309,8 +311,8 @@ function px(length: string): number {
 }
 
 /** How far the card is moved from its place, by its `translate` or the translations in its `transform`. */
-function placeOfCard(): { x: number; y: number } {
-  const style = getComputedStyle(card());
+function placeOfCard(of: Element = card()): { x: number; y: number } {
+  const style = getComputedStyle(of);
   const at = { x: 0, y: 0 };
   for (const [, axis, args = ""] of style.getPropertyValue("transform").matchAll(/translate(X|Y|3d)?\(([^)]*)\)/g)) {
     const [first = "0", second = "0"] = args.split(",");
@@ -326,9 +328,9 @@ function placeOfCard(): { x: number; y: number } {
   return at;
 }
 
-/** Whether nothing between the element and the card hides it. */
+/** Whether neither the element nor anything around it hides it. */
 function isVisible(el: Element): boolean {
-  for (let at: Element | null = el; at !== null && at !== card().parentElement; at = at.parentElement) {
+  for (let at: Element | null = el; at !== null; at = at.parentElement) {
     const { display, visibility, opacity } = getComputedStyle(at);
     if (display === "none" || visibility === "hidden" || (opacity !== "" && Number(opacity) <= 0)) return false;
   }
@@ -429,6 +431,51 @@ async function expectSentence(word: string): Promise<void> {
     expect(card()).toHaveTextContent(sentenceOf(word));
   });
   expect(screen.queryByRole("button", { name: "Show the sentence" })).not.toBeInTheDocument();
+}
+
+/** The text in the element that can be seen, or that a screen reader can read. */
+function textToUser(root: Element): string {
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let found = "";
+  while (texts.nextNode() !== null) {
+    const around = texts.currentNode.parentElement;
+    if (around !== null && (isVisible(around) || !isInaccessible(around))) found += texts.currentNode.nodeValue ?? "";
+  }
+  return found.trim();
+}
+
+/** This card was swiped away, and until the next word is there at most an empty card stands in its place. */
+function expectSwipedAway(swiped: Element, word: string): void {
+  const text = textToUser(document.body);
+  for (const part of [word, "-translated", "A sentence with", BOOK]) expect(text).not.toContain(part);
+  for (const button of screen.queryAllByRole("button", { name: /^(I was right|I was wrong|Next)$/ })) {
+    expect(button).toBeDisabled();
+  }
+  const left = document.querySelector("article");
+  if (left === null || !isVisible(left)) return;
+  expect(textToUser(left)).toBe("");
+  expect(placeOfCard(left)).toEqual({ x: 0, y: 0 });
+  // The card itself, now empty, would be seen to slide back from where it was let go.
+  if (left === swiped) expect(getComputedStyle(left).getPropertyValue("transition")).toMatch(/^(none\b.*)?$/);
+}
+
+/**
+ * Swipes the card with this word this far to a side, which sends its answer, and checks that the card is
+ * gone at once and stays so while nothing has come back from the API.
+ */
+async function swipeAway(x: number, word: string): Promise<void> {
+  const swiped = card();
+  swipe(x, 0);
+  expectSwipedAway(swiped, word);
+  await settle();
+  expectSwipedAway(swiped, word);
+}
+
+/** Waits for the failure, after which the word's card is in its place again, at this step. */
+async function expectBackAfterFailure(word: string, expectStep: (word: string) => Promise<void>): Promise<void> {
+  expect(await screen.findByRole("alert")).toHaveTextContent("Saving failed. Try again.");
+  await expectStep(word);
+  expect(isVisible(screen.getByRole("heading", { name: word }))).toBe(true);
 }
 
 beforeEach(() => {
@@ -835,17 +882,36 @@ describe("Swiping the practice card with the answer", () => {
     expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
   });
 
-  /** Swipes this far to a side after "I know", which sends this result and moves on once that is stored. */
+  /**
+   * Swipes this far to a side after "I know", which sends this result and takes the card away, and moves on
+   * once the answer is stored.
+   */
   async function expectJudgedBySwipe(x: number, result: string): Promise<void> {
     const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
-    const sent = serve(WORDS, { ready });
+    const sent = serve(WORDS, { ready, book: BOOK });
     openPage();
     await expectAsked("thimble");
     await answerWith("I know", "thimble");
-    swipe(x, 0);
-    await settle();
+    // All that a card can show goes away with it.
+    press("Show the sentence");
+    await expectSentence("thimble");
+    expect(card()).toHaveTextContent(BOOK);
+    const swiped = card();
+    await swipeAway(x, "thimble");
     expect(sent).toEqual([answerOf("thimble", result)]);
-    expect(screen.getByRole("heading", { name: "thimble" })).toBeInTheDocument();
+
+    // Another swipe, on the empty card if there is one, is not for this word, nor for the next one.
+    for (const [again, up] of [
+      [x, 0],
+      [-x, 0],
+      [0, -60],
+    ] as const) {
+      const empty = document.querySelector("article");
+      if (empty !== null) swipe(again, up, "touch", empty);
+      await settle();
+      expectSwipedAway(swiped, "thimble");
+      expect(sent).toHaveLength(1);
+    }
     store(undefined);
     await expectAsked("abhors");
     expect(sent).toHaveLength(1);
@@ -891,37 +957,79 @@ describe("Swiping the practice card with the answer", () => {
     expect(sent).toHaveLength(3);
   });
 
+  /** Answers the first word only by swiping, with this result, and waits until its card is back after that failed. */
+  async function expectSwipeFails(result: "right" | "dont-know"): Promise<void> {
+    if (result === "right") {
+      swipe(120, 0);
+      await expectJudging("thimble");
+      swipe(120, 0);
+      await expectBackAfterFailure("thimble", expectJudging);
+    } else {
+      swipe(-120, 0);
+      await expectBackAfterFailure("thimble", expectNotKnown);
+    }
+  }
+
   it("Scenario: Swipe sends a failed answer again", async () => {
     // The page's clock, which a test can put forward.
     const now = performance.now.bind(performance);
     let later = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now() + later);
-    for (const { say, name, result, hintUsed, x } of [
-      { say: ["Show the sentence", "I know", "I was right"], name: "I was right", result: "right", hintUsed: true, x: 120 },
-      { say: ["I know", "I was right"], name: "I was right", result: "right", hintUsed: false, x: 120 },
-      { say: ["Show the sentence", "I don't know"], name: "Next", result: "dont-know", hintUsed: true, x: -120 },
-      { say: ["I don't know"], name: "Next", result: "dont-know", hintUsed: false, x: 120 },
-    ]) {
+    for (const { result, hintUsed, x } of [
+      { result: "right", hintUsed: true, x: 120 },
+      { result: "right", hintUsed: false, x: 120 },
+      { result: "dont-know", hintUsed: true, x: -120 },
+      { result: "dont-know", hintUsed: false, x: 120 },
+    ] as const) {
       const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
-      const sent = serve(WORDS, { ready, failFirst: true });
+      const sent = serve(WORDS, { ready, failures: 1, book: BOOK });
       const close = openPage();
       await expectAsked("thimble");
-      for (const button of say) press(button);
-      expect(await screen.findByRole("alert")).toHaveTextContent("Saving failed. Try again.");
+      if (hintUsed) press("Show the sentence");
+      await expectSwipeFails(result);
       expect(sent).toEqual([answerOf("thimble", result, hintUsed)]);
       // Neither the time that passes now nor the sentence shown now counts for the answer.
       later += 5_000;
       if (!hintUsed) press("Show the sentence");
 
-      swipe(x, 0);
-      await settle();
+      await swipeAway(x, "thimble");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(sent).toHaveLength(2);
       expect(sent[1]).toEqual(sent[0]);
-      expect(screen.getByRole("heading", { name: "thimble" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name })).toBeDisabled();
       store(undefined);
       await expectAsked("abhors");
       expect(sent).toHaveLength(2);
+      close();
+    }
+  });
+
+  it("Scenario: Swipe sends a failed answer again (which fails again, and then the button sends it)", async () => {
+    for (const { result, name, x, expectStep } of [
+      { result: "right", name: "I was right", x: 120, expectStep: expectJudging },
+      { result: "dont-know", name: "Next", x: -120, expectStep: expectNotKnown },
+    ] as const) {
+      const { promise: ready, resolve: store } = Promise.withResolvers<undefined>();
+      const sent = serve(WORDS, { ready, failures: 2 });
+      const close = openPage();
+      await expectAsked("thimble");
+      await expectSwipeFails(result);
+      swipe(x, 0);
+      await waitFor(() => {
+        expect(sent).toHaveLength(2);
+      });
+      await expectBackAfterFailure("thimble", expectStep);
+
+      // The button swipes nothing away, so now the card stays while the answer is saved.
+      press(name);
+      await settle();
+      expect(sent).toHaveLength(3);
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+      expect(isVisible(screen.getByRole("heading", { name: "thimble" }))).toBe(true);
+      expect(card()).toHaveTextContent("thimble-translated");
+      await expectInPlace();
+      store(undefined);
+      await expectAsked("abhors");
+      expect(sent).toEqual([sent[0], sent[0], sent[0]]);
       close();
     }
   });
