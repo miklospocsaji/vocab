@@ -17,7 +17,7 @@
     - Arrow on Show the sentence points up
   - Taken out of `PracticeKeys.test.tsx`, since ↓ no longer shows the sentence: every test of "Down key shows the sentence" and "Down key without a sentence does nothing".
   - Only the keys and the button's arrow change here. Swiping stays as it is, so the tests in `PracticeSwipe.test.tsx` pass before and after this task.
-- [x] 1.2 Sideways swipes answer every step, and a drag counts only for the step it began in
+- [ ] 1.2 Sideways swipes answer every step, and a drag counts only for the step it began in
   - Files: `app/web/src/useCardSwipe.ts`, `app/web/src/PracticeCard.tsx`, `app/web/src/PracticePage.css`
   - Tests: `app/web/test/PracticeSwipe.test.tsx`
   - Scenarios:
