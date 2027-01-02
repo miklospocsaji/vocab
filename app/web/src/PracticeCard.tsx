@@ -63,6 +63,8 @@ export function PracticeCard({
   const [save, setSave] = useState<Save>({ kind: "idle" });
   // Apart from `save`, so an "I don't know" that is stored stays so when ending fails.
   const [ending, setEnding] = useState<End>("idle");
+  // The card was swiped to leave its word, and is gone until the next word is there or saving fails.
+  const [swipedAway, setSwipedAway] = useState(false);
   // Unlike `Date.now()`, `performance.now()` does not jump when the device's clock changes.
   const shownAt = useRef(0);
   const answerMs = useRef(0);
@@ -88,8 +90,10 @@ export function PracticeCard({
       result,
       answerMs: answerMs.current,
     });
-    if (response === undefined) setSave({ kind: "failed" });
-    else if (stay) setSave({ kind: "stored", response });
+    if (response === undefined) {
+      setSave({ kind: "failed" });
+      setSwipedAway(false);
+    } else if (stay) setSave({ kind: "stored", response });
     else onDone(response);
   };
 
@@ -144,8 +148,11 @@ export function PracticeCard({
   const { scroller, dragging, offset, side, handlers } = useCardSwipe({
     step: busy ? undefined : phase,
     onSwipe: (direction) => {
-      if (direction !== "up") sides[direction]();
-      else if (sentenceOffered) showSentence();
+      if (direction !== "up") {
+        // With the answer, either side leaves the word; while it is asked, its meaning comes next.
+        setSwipedAway(phase !== "asking");
+        sides[direction]();
+      } else if (sentenceOffered) showSentence();
     },
   });
   // So does an arrow key.
@@ -167,34 +174,36 @@ export function PracticeCard({
       </div>
       <div className="practice-deck">
         {index < total - 1 && <div className="practice-next-card" aria-hidden="true" />}
-        <article className={cardClass} style={dragging ? { transform: moved } : undefined} {...handlers}>
-          {/* The button that letting go here would press, clearer the nearer the card is to where it counts. */}
-          {side !== undefined && named !== undefined && (
-            <span
-              className={`practice-swipe practice-swipe-${side} practice-swipe-${named.look}`}
-              style={{ opacity: Math.min(1, Math.abs(offset.x) / SWIPE_SIDEWAYS) }}
-              aria-hidden="true"
-            >
-              {named.name}
-            </span>
-          )}
-          {/* Another element for the answer, so that it starts at its top after a sentence that was scrolled. */}
-          <div key={phase === "asking" ? "asking" : "answer"} ref={scroller} className="practice-card-content">
-            {phase !== "asking" && (
-              <p className="practice-said">
-                {phase === "judging" ? "You said you know it. Were you right?" : "You said you don't know it."}
-              </p>
+        {!swipedAway && (
+          <article className={cardClass} style={dragging ? { transform: moved } : undefined} {...handlers}>
+            {/* The button that letting go here would press, clearer the nearer the card is to where it counts. */}
+            {side !== undefined && named !== undefined && (
+              <span
+                className={`practice-swipe practice-swipe-${side} practice-swipe-${named.look}`}
+                style={{ opacity: Math.min(1, Math.abs(offset.x) / SWIPE_SIDEWAYS) }}
+                aria-hidden="true"
+              >
+                {named.name}
+              </span>
             )}
-            <h1>{word.word}</h1>
-            {phase !== "asking" && <TranslationMeanings word={word.word} translation={word.translation} />}
-            {sentenceShown && word.sentence !== null && (
-              <p className="practice-sentence">
-                <MarkedSentence sentence={word.sentence} word={word.word} />
-              </p>
-            )}
-            {phase !== "asking" && books.length > 0 && <p className="quiet">{`In ${books.join(" and ")}`}</p>}
-          </div>
-        </article>
+            {/* Another element for the answer, so that it starts at its top after a sentence that was scrolled. */}
+            <div key={phase === "asking" ? "asking" : "answer"} ref={scroller} className="practice-card-content">
+              {phase !== "asking" && (
+                <p className="practice-said">
+                  {phase === "judging" ? "You said you know it. Were you right?" : "You said you don't know it."}
+                </p>
+              )}
+              <h1>{word.word}</h1>
+              {phase !== "asking" && <TranslationMeanings word={word.word} translation={word.translation} />}
+              {sentenceShown && word.sentence !== null && (
+                <p className="practice-sentence">
+                  <MarkedSentence sentence={word.sentence} word={word.word} />
+                </p>
+              )}
+              {phase !== "asking" && books.length > 0 && <p className="quiet">{`In ${books.join(" and ")}`}</p>}
+            </div>
+          </article>
+        )}
       </div>
       {/* An arrow is decoration, in one element with its text, since a button lays out its children as a grid. */}
       <div className="practice-buttons">

@@ -12,8 +12,9 @@
 .practice-card { display: flex; flex-direction: column; box-shadow: 0 6px 0 color-mix(in srgb, var(--mark-ink) 11%, transparent); user-select: none; -webkit-user-select: none; cursor: grab; transition: transform 0.2s ease-out; animation: practice-card-new 0.2s ease-out; }
 .practice-card-answer { animation: practice-card-answer 0.22s ease-out; }
 /* Every drag is the card's: the browser neither selects text nor scrolls with it, which useCardSwipe.ts does
-   instead. What scrolls needs this too, since a browser does not look at what is around that. */
-.practice-card, .practice-card-content { touch-action: none; }
+   instead. What scrolls needs this too, since a browser does not look at what is around that. So does the next
+   card, which is all there is to drag after a card was swiped away. */
+.practice-card, .practice-card-content, .practice-next-card { touch-action: none; }
 /* A card let go springs back. */
 .practice-card-dragged { cursor: grabbing; transition: none; }
 /* What the swipe says, on the side that the card is moved away from. */
