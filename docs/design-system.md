@@ -78,7 +78,7 @@ The screen holds the progress, "End Practice", one card and its buttons; no head
 - **The sentence** is the newest one that isn't blank, with the word marked. Without one, there is no button, swipe or key for it. Once shown, it stays until the next word.
 - **A hint** is a sentence shown before the answer. One shown after it is not counted.
 - **The books** appear only with the answer, since they could give the word away. If they can't be loaded, the line is left out and practice goes on.
-- **A swipe** counts from 120px sideways, or 60px down. The card follows the finger and shows "I know" or "I don't know" on its colour; a shorter one springs back. Text in the card can still be scrolled when it is longer than the card.
+- **A swipe** counts from 120px sideways, or 60px down. The card follows the finger and shows "I know" or "I don't know" on its colour; a shorter one springs back. A card swiped to leave its word, such as with "I was right", doesn't come back: its place holds no word, at most an empty card, until the next word is there. Only if saving fails does it come back, with the message. Text in the card can still be scrolled when it is longer than the card.
 - **A held key** counts once. Keys do nothing while an answer is being saved, or when the focus is in a field.
 
 ## Later features
