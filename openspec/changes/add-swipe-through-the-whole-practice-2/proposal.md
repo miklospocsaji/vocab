@@ -11,6 +11,7 @@ The arrow keys go through a whole practice session, but swiping stops at the ans
 - **← also acts as "Next".** The other sideways keys stay as they are.
 - **The moving card names what letting go would do**, now also "I was right", "I was wrong" and "Next".
 - **One swipe does one thing.** A drag counts only for the step it began in, so judging an answer takes a second swipe.
+- **A card swiped to "I was right" or "I was wrong" doesn't come back.** It disappears, and its place may show an empty card until the next word is there. Only if saving fails does the card come back.
 - **After "Saving failed. Try again."** a swipe sends the answer again, as the button does.
 - **Long cards:** dragging up scrolls a card that is longer than the screen. It shows the sentence only when the drag begins with the card already scrolled to its end. Scrolling never answers, and the page never scrolls while the card is dragged.
 - **The design rules follow:** `docs/design-system.md` ("Practice session") describes the new swipes and keys, and its "Later features" no longer reserves swiping up for ignoring a word.
@@ -32,7 +33,7 @@ The arrow keys go through a whole practice session, but swiping stops at the ans
 - **Two requirements are replaced:** "Practice card is answered by swiping" and "Practice page is answered with the arrow keys". They are removed and added again under new names, not modified, because a modified requirement must keep all its current scenarios. Several of those are named after swiping or pressing down, and "Sideways swipe with the answer does nothing" is now the opposite of what is wanted. Everything that still holds is carried over, with the same scenario titles where they fit.
 - **The swipes become four requirements**, since one would be longer than a requirement may be: swiping sideways, swiping up, what counts as a swipe, and long cards. Each can be built and tested by itself.
 - **"Practice page shows one word at a time on a card" does not change:** it describes the buttons, which stay, and says nothing about swipes or the direction of an arrow.
-- **"Practice page moves on once the answer is stored" does not change:** a swipe acts as a button, so its rules on time, hints and failed saves apply to swipes as they are.
+- **"Practice page moves on once the answer is stored" does not change:** a swipe acts as a button, so its rules on time, hints and failed saves apply to swipes as they are. Its scenario "Page waits until the answer is stored", where the same word is still shown, is about pressing the button. After a swipe the page waits too, but without the word.
 - **Complexity: small**, by the definitions in `openspec/config.yaml`: one capability, and no schema or contract change.
 
 ### Choices the issue leaves open
@@ -42,6 +43,7 @@ The arrow keys go through a whole practice session, but swiping stops at the ans
 - **The furthest direction decides alone.** A drag of 100px right and 70px up moved furthest to the right but not far enough, so it does nothing, although 60px up was passed. A drag that moved equally far both ways counts as sideways, as today.
 - **The card names a button only while it is further to a side than up or down.** Today it names one whenever it is a little to a side. The issue wants the card to show what letting go would do, and a drag that is further up would show the sentence, so an answer's name on it would be wrong. The name appears before 120px are reached, as today.
 - **After a failed save of "I was right" or "I was wrong"**, each side still acts as its own button, so a swipe to the other side sends the other answer. The buttons and keys do the same today.
+- **A card swiped to leave its word stays away until the next word or the result is shown.** The owner asked for this at acceptance: a card that fell back looked like a failed swipe, and a second try then answered the next word. It holds for "I was right" and "I was wrong", and for a "Next" that sends a failed "I don't know" again, since that waits in the same way. If saving fails, the card comes back with its word and the message, because the answer has to be sent again from it. With a button or a key, the card stays in its place while the answer is saved, as today, since nothing was swiped away.
 - **A drag that began while an answer was being saved does nothing**, also when it is let go after the answer is stored. It began at a step that took no swipes.
 - **↑ shows the sentence on a long card wherever it is scrolled.** The rule about the end of the card is there to tell a swipe from scrolling with a finger, and the issue gives it only for drags.
 - **↓, and ↑ when there is no sentence to show, are left to the browser**, which may scroll a long card with them, as for every key that the page doesn't use.

@@ -11,7 +11,7 @@
 ## ADDED Requirements
 
 ### Requirement: Every practice step is answered by swiping sideways
-A card dragged with a finger or a mouse and let go 120px or more to a side SHALL act as a button. While the word is asked, right is "I know" and left "I don't know"; after "I know", right is "I was right" and left "I was wrong"; after "I don't know", both are "Next". The card SHALL follow the drag and, while further to a side than up or down, show that button's name.
+A card dragged with a finger or a mouse and let go 120px or more to a side SHALL act as a button. While the word is asked, right is "I know" and left "I don't know"; after "I know", right is "I was right" and left "I was wrong"; after "I don't know", both are "Next". The card SHALL follow the drag and, while further to a side than up or down, show that button's name. A card swiped to leave its word SHALL NOT come back, unless saving fails.
 
 #### Scenario: Swipe right says I know
 - **WHEN** a word is asked and a signed-in user drags the card 120px to the right and lets go
@@ -23,11 +23,11 @@ A card dragged with a finger or a mouse and let go 120px or more to a side SHALL
 
 #### Scenario: Swipe right says I was right
 - **WHEN** the answer is shown after "I know", and a signed-in user drags the card 120px to the right and lets go
-- **THEN** one "right" answer is sent, and the next word is shown once it is stored
+- **THEN** one "right" answer is sent, the card does not come back to its place and neither its word nor its meaning is shown any more, at most an empty card, and the next word is shown once the answer is stored
 
 #### Scenario: Swipe left says I was wrong
 - **WHEN** the answer is shown after "I know", and a signed-in user drags the card 120px to the left and lets go
-- **THEN** one "wrong" answer is sent, and the next word is shown once it is stored
+- **THEN** one "wrong" answer is sent, the card does not come back to its place and neither its word nor its meaning is shown any more, at most an empty card, and the next word is shown once the answer is stored
 
 #### Scenario: Swipe to either side goes on with Next
 - **WHEN** the answer is shown after "I don't know" and is stored, and a signed-in user swipes the card 120px to the left, and on another such word 120px to the right
@@ -46,8 +46,8 @@ A card dragged with a finger or a mouse and let go 120px or more to a side SHALL
 - **THEN** the card shows neither "I know" nor "I don't know" on it
 
 #### Scenario: Swipe sends a failed answer again
-- **WHEN** saving "I was right" has failed and a signed-in user swipes the card 120px right, or saving "I don't know" has failed and the user swipes the card 120px left or right
-- **THEN** the same answer is sent again with the same time and hint, and the next word is shown once it is stored
+- **WHEN** saving "I was right" has failed after a swipe and a signed-in user swipes the card 120px right, or saving "I don't know" has failed and the user swipes the card 120px left or right
+- **THEN** after the failure the card was in its place again with its word, its meaning and "Saving failed. Try again.", the second swipe sends the same answer again with the same time and hint, the card does not come back while that is saved, and the next word is shown once it is stored
 
 ### Requirement: Swiping up shows the sentence
 At every step, a card dragged with a finger or a mouse and let go 60px or more up SHALL act as "Show the sentence" while that is offered, and otherwise do nothing. Swiping down SHALL do nothing at any step. If the "Show the sentence" button shows an arrow, the arrow SHALL point up.
