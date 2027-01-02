@@ -410,6 +410,29 @@ describe("Practice page", () => {
     }
   });
 
+  it("Scenario: Arrow on Show the sentence points up", async () => {
+    /** The button is found by the name that a screen reader reads, which has no arrow in it. */
+    const expectUp = async (): Promise<void> => {
+      const button = await screen.findByRole("button", { name: "Show the sentence" });
+      expect(nameOf(button)).toBe("Show the sentence");
+      // All of its arrows, so that no other one stands next to the right one.
+      expect(button.textContent.match(/[\u2190-\u21ff]/gu)).toEqual(["↑"]);
+    };
+    for (const { button, meaning } of [
+      { button: "I know", meaning: "You said you know it. Were you right?" },
+      { button: "I don't know", meaning: "You said you don't know it." },
+    ]) {
+      stubApi([practiceWord("thimble", SENTENCE), practiceWord("gossamer")]);
+      const { unmount } = openPage();
+      await expectWord("thimble");
+      await expectUp();
+      await press(button);
+      expect(await screen.findByText(meaning)).toBeInTheDocument();
+      await expectUp();
+      unmount();
+    }
+  });
+
   it("Scenario: Shown sentence stays with the meaning", async () => {
     for (const { button, next } of [
       { button: "I know", next: "I was right" },

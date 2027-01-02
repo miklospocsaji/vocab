@@ -1,0 +1,60 @@
+# Tasks
+
+- [x] 1.1 Arrow keys: ↑ shows the sentence, ↓ does nothing, ← also acts as "Next"
+  - Files: `app/web/src/useArrowKeys.ts`, `app/web/src/PracticeCard.tsx`
+  - Tests: `app/web/test/PracticeKeys.test.tsx`, `app/web/test/PracticePage.test.tsx` (the arrow on the button)
+  - Scenarios:
+    - Arrow keys judge the answer
+    - Arrow keys say I don't know and go on
+    - Up key shows the sentence
+    - Up key without a sentence does nothing
+    - Down key does nothing
+    - Held key counts once
+    - Keys do nothing while an answer is saved
+    - Keys do nothing while the session is being ended
+    - Arrow key sends a failed answer again
+    - Arrow key with Alt answers nothing
+    - Arrow on Show the sentence points up
+  - Taken out of `PracticeKeys.test.tsx`, since ↓ no longer shows the sentence: every test of "Down key shows the sentence" and "Down key without a sentence does nothing".
+  - Only the keys and the button's arrow change here. Swiping stays as it is, so the tests in `PracticeSwipe.test.tsx` pass before and after this task.
+- [x] 1.2 Sideways swipes answer every step, and a drag counts only for the step it began in
+  - Files: `app/web/src/useCardSwipe.ts`, `app/web/src/PracticeCard.tsx`, `app/web/src/PracticePage.css`
+  - Tests: `app/web/test/PracticeSwipe.test.tsx`
+  - Scenarios:
+    - Swipe right says I know
+    - Swipe left says I don't know
+    - Swipe right says I was right
+    - Swipe left says I was wrong
+    - Swipe to either side goes on with Next
+    - Whole session is swiped to its result
+    - Moving card shows what the swipe says
+    - Card moved further up than sideways names no answer
+    - Swipe sends a failed answer again
+    - Card moved back before letting go answers nothing
+    - Interrupted swipe answers nothing
+    - One swipe does not also judge the answer
+    - Drag counts only for the step it began in
+    - Drag begun while saving does nothing once it is stored
+    - Sideways swipe counts although the card scrolled
+    - Card with a long sentence still takes sideways swipes
+  - Taken out of `PracticeSwipe.test.tsx`, since sideways swipes now work with the answer: "Sideways swipe with the answer does nothing".
+  - Down still shows the sentence after this task, and up does not yet. The existing tests for that, and those of the scenarios that 1.3 takes over, stay as they are and pass before and after this task.
+- [x] 1.3 Swiping up replaces down for the sentence, and on a long card only from its end
+  - Depends on 1.2: its scenarios judge answers by swiping sideways.
+  - Files: `app/web/src/useCardSwipe.ts`, `app/web/src/PracticeCard.tsx`
+  - Tests: `app/web/test/PracticeSwipe.test.tsx`
+  - Scenarios:
+    - Swipe up shows the sentence as a hint
+    - Swipe up shows the sentence with the answer
+    - Swipe up without a sentence to show does nothing
+    - Swipe down does nothing
+    - Shorter swipe springs back
+    - Slanting swipe goes the way it moved furthest
+    - Mouse swipes like a finger
+    - Swipe while saving does nothing
+    - Swipe while the session is being ended does nothing
+    - Long answer is read to its end before up shows the sentence
+    - Drag that reaches the end only scrolls
+    - Dragging down scrolls a long card back
+    - Page stays in place while the card is dragged
+  - Taken out of `PracticeSwipe.test.tsx`, since down no longer shows the sentence: "Swipe down shows the sentence as a hint", "Swipe down shows the sentence with the answer", "Swipe down without a sentence to show does nothing" and "Long answer scrolls inside the card".

@@ -174,8 +174,8 @@ async function until(check: () => void): Promise<void> {
 
 // ---------- The keyboard
 
-type Arrow = "ArrowLeft" | "ArrowRight" | "ArrowDown";
-const ARROWS = ["ArrowRight", "ArrowLeft", "ArrowDown"] as const;
+const ARROWS = ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"] as const;
+type Arrow = (typeof ARROWS)[number];
 type Modifier = { key: "Alt" | "Control" | "Shift" | "Meta"; flag: "altKey" | "ctrlKey" | "shiftKey" | "metaKey" };
 const ALT: Modifier = { key: "Alt", flag: "altKey" };
 
@@ -186,10 +186,11 @@ const focused = (): Element => document.activeElement ?? document.body;
 const keyDown = (key: string, init: KeyboardEventInit = {}): boolean => fireEvent.keyDown(focused(), { key, code: key, ...init });
 const keyUp = (key: string, init: KeyboardEventInit = {}): boolean => fireEvent.keyUp(focused(), { key, code: key, ...init });
 
-/** Presses an arrow key and lets it go. */
-function type(key: Arrow): void {
-  keyDown(key);
+/** Presses an arrow key and lets it go; returns whether the browser may still handle it. */
+function type(key: Arrow): boolean {
+  const free = keyDown(key);
   keyUp(key);
+  return free;
 }
 
 /** Presses an arrow key while the modifier is down; returns whether the browser may still handle it. */
@@ -203,11 +204,15 @@ function typeWith({ key, flag }: Modifier, arrow: Arrow): boolean {
   return free;
 }
 
-/** Holds an arrow key down for 3 seconds, which the browser tells again and again, without letting it go. */
-async function holdFor3Seconds(key: Arrow): Promise<void> {
+/**
+ * Holds an arrow key down for 3 seconds, which the browser tells again and again, without letting it
+ * go. `halfway` is what happens meanwhile.
+ */
+async function holdFor3Seconds(key: Arrow, halfway?: () => void): Promise<void> {
   keyDown(key);
   await pass(500);
   for (let ms = 500; ms < 3_000; ms += 100) {
+    if (ms === 1_500) halfway?.();
     keyDown(key, { repeat: true });
     await pass(100);
   }
@@ -343,24 +348,27 @@ describe("Arrow keys on the practice page", () => {
     await expectNotKnown("thimble");
     const answer = answerOf("thimble", "dont-know", { answerMs: 700 });
     expect(sent).toEqual([answer]);
-    await expectNoChange(() => {
-      type("ArrowLeft");
-    });
-    type("ArrowRight");
+    type("ArrowLeft");
     await expectAsked("abhors");
     expect(sent).toEqual([answer]);
+
+    type("ArrowLeft");
+    await expectNotKnown("abhors");
+    type("ArrowRight");
+    await expectAsked("brisk");
+    expect(sent).toEqual([answer, answerOf("abhors", "dont-know")]);
   });
 
-  it("Scenario: Down key shows the sentence", async () => {
+  it("Scenario: Up key shows the sentence", async () => {
     const { sent } = serve();
     openPage();
     await expectAsked("thimble");
-    type("ArrowDown");
+    type("ArrowUp");
     await expectAsked("thimble", { sentence: true });
     expect(screen.queryByRole("button", { name: "Show the sentence" })).not.toBeInTheDocument();
     // It is shown already, so there is nothing left to show.
     await expectNoChange(() => {
-      type("ArrowDown");
+      type("ArrowUp");
     });
     press("I know");
     await expectJudging("thimble");
@@ -370,7 +378,7 @@ describe("Arrow keys on the practice page", () => {
     press("I know");
     await expectJudging("abhors");
     expect(card()).not.toHaveTextContent(sentenceOf("abhors"));
-    type("ArrowDown");
+    type("ArrowUp");
     await expectJudging("abhors");
     expect(card()).toHaveTextContent(sentenceOf("abhors"));
     press("I was right");
@@ -378,50 +386,95 @@ describe("Arrow keys on the practice page", () => {
     expect(sent).toEqual([answerOf("thimble", "right", { hintUsed: true }), answerOf("abhors", "right")]);
   });
 
-  it("Scenario: Down key shows the sentence (after I don't know)", async () => {
+  it("Scenario: Up key shows the sentence (after I don't know)", async () => {
     const { sent } = serve();
     openPage();
     await expectAsked("thimble");
     press("I don't know");
     await expectNotKnown("thimble");
-    type("ArrowDown");
+    type("ArrowUp");
     await expectNotKnown("thimble");
     expect(card()).toHaveTextContent(sentenceOf("thimble"));
     expect(sent).toEqual([answerOf("thimble", "dont-know")]);
   });
 
-  it("Scenario: Down key without a sentence does nothing", async () => {
+  it("Scenario: Up key without a sentence does nothing", async () => {
     const { sent } = serve([], [practiceWord("gossamer", null), ...WORDS]);
     openPage();
     await expectAsked("gossamer");
-    const down = (): void => {
-      type("ArrowDown");
+    const up = (): void => {
+      // With nothing to show, the key stays the browser's, which may scroll a long card with it.
+      expect(type("ArrowUp")).toBe(true);
     };
-    await expectNoChange(down);
+    await expectNoChange(up);
     // The page does listen to the keys: another one answers this same word.
     type("ArrowRight");
     await expectJudging("gossamer");
-    await expectNoChange(down);
+    await expectNoChange(up);
     expect(sent).toEqual([]);
     type("ArrowRight");
     await expectAsked("thimble");
     expect(sent).toEqual([answerOf("gossamer", "right")]);
   });
 
-  it("Scenario: Held key counts once", async () => {
+  it("Scenario: Down key does nothing", async () => {
     const { sent } = serve();
+    openPage();
+    const down = (): void => {
+      expect(type("ArrowDown")).toBe(true);
+    };
+    const expectOffered = (word: string): void => {
+      expect(button("Show the sentence")).toBeEnabled();
+      expect(card()).not.toHaveTextContent(sentenceOf(word));
+    };
+    await expectAsked("thimble");
+    expectOffered("thimble");
+    await expectNoChange(down);
+    await expectAsked("thimble");
+
+    press("I know");
+    await expectJudging("thimble");
+    expectOffered("thimble");
+    await expectNoChange(down);
+    await expectJudging("thimble");
+    expect(sent).toEqual([]);
+    press("I was right");
+
+    await expectAsked("abhors");
+    press("I don't know");
+    await expectNotKnown("abhors");
+    expectOffered("abhors");
+    await expectNoChange(down);
+    await expectNotKnown("abhors");
+    expect(sent).toEqual([answerOf("thimble", "right"), answerOf("abhors", "dont-know")]);
+  });
+
+  it("Scenario: Held key counts once", async () => {
+    const server = serve(["store", "hold"]);
     openPage();
     await expectAsked("thimble");
     await holdFor3Seconds("ArrowRight");
     await expectJudging("thimble");
-    expect(sent).toEqual([]);
+    expect(server.sent).toEqual([]);
     keyUp("ArrowRight");
     await expectJudging("thimble");
-    expect(sent).toEqual([]);
+    expect(server.sent).toEqual([]);
 
     type("ArrowRight");
     await expectAsked("abhors");
-    expect(sent).toEqual([answerOf("thimble", "right")]);
+    const right = answerOf("thimble", "right");
+    expect(server.sent).toEqual([right]);
+
+    // The answer is stored while the key is held, and the key goes on being told after that.
+    await holdFor3Seconds("ArrowLeft", () => {
+      server.release();
+    });
+    await expectNotKnown("abhors");
+    keyUp("ArrowLeft");
+    await expectNotKnown("abhors");
+    type("ArrowLeft");
+    await expectAsked("brisk");
+    expect(server.sent).toEqual([right, answerOf("abhors", "dont-know")]);
   });
 
   it("Scenario: Held key counts once (into the next word)", async () => {
@@ -523,7 +576,43 @@ describe("Arrow keys on the practice page", () => {
     expect(server.sent).toHaveLength(1);
   });
 
-  it("Scenario: Keys do nothing while an answer is saved (nor while the session is ended)", async () => {
+  it("Scenario: Keys do nothing while the session is being ended", async () => {
+    const server = serve(["hold"]);
+    openPage();
+    await expectAsked("thimble");
+    press("End Practice");
+    await until(() => {
+      expect(button("End Practice")).toBeDisabled();
+    });
+    await expectNoChange(() => {
+      for (const key of ARROWS) type(key);
+    });
+    expect(screen.getByRole("heading", { name: "thimble" })).toBeInTheDocument();
+    server.release();
+    await until(() => {
+      expect(screen.getByRole("link", { name: "Back to the trajectory" })).toBeInTheDocument();
+    });
+    expect(server.sent).toEqual([]);
+  });
+
+  it("Scenario: Keys do nothing while the session is being ended (after I don't know)", async () => {
+    const server = serve(["store", "hold"]);
+    openPage();
+    await expectAsked("thimble");
+    press("I don't know");
+    await expectNotKnown("thimble");
+    press("End Practice");
+    await until(() => {
+      expect(button("End Practice")).toBeDisabled();
+    });
+    await expectNoChange(() => {
+      for (const key of ARROWS) type(key);
+    });
+    expect(screen.getByRole("heading", { name: "thimble" })).toBeInTheDocument();
+    expect(server.sent).toEqual([answerOf("thimble", "dont-know")]);
+  });
+
+  it("Scenario: Keys do nothing while the session is being ended (after I know)", async () => {
     const server = serve(["error", "hold"]);
     openPage();
     await expectAsked("thimble");
@@ -551,7 +640,7 @@ describe("Arrow keys on the practice page", () => {
   });
 
   it("Scenario: Arrow key sends a failed answer again", async () => {
-    const { sent } = serve(["error", "store", "error", "store"]);
+    const { sent } = serve(["error", "store", "error", "store", "error", "store"]);
     openPage();
     await expectAsked("thimble");
     await pass(1_200);
@@ -565,27 +654,35 @@ describe("Arrow keys on the practice page", () => {
     const right = answerOf("thimble", "right", { answerMs: 1_200 });
     expect(sent).toEqual([right, right]);
 
-    await pass(800);
-    press("I don't know");
-    await expectFailure();
-    await pass(3_000);
-    type("ArrowRight");
-    await expectAsked("brisk");
-    const unknown = answerOf("abhors", "dont-know", { answerMs: 800 });
-    expect(sent).toEqual([right, right, unknown, unknown]);
+    const expected = [right, right];
+    for (const { word, key, next } of [
+      { word: "abhors", key: "ArrowRight", next: "brisk" },
+      { word: "brisk", key: "ArrowLeft", next: "ulterior" },
+    ] as const) {
+      await pass(800);
+      press("I don't know");
+      await expectFailure();
+      await pass(3_000);
+      type(key);
+      await expectAsked(next);
+      const unknown = answerOf(word, "dont-know", { answerMs: 800 });
+      expected.push(unknown, unknown);
+      expect(sent).toEqual(expected);
+    }
   });
 
   it("Scenario: Arrow key sends a failed answer again (next word only once it is stored)", async () => {
-    for (const { say, name } of [
-      { say: ["I know", "I was right"], name: "I was right" },
-      { say: ["I don't know"], name: "Next" },
-    ]) {
+    for (const { say, name, key } of [
+      { say: ["I know", "I was right"], name: "I was right", key: "ArrowRight" },
+      { say: ["I don't know"], name: "Next", key: "ArrowRight" },
+      { say: ["I don't know"], name: "Next", key: "ArrowLeft" },
+    ] as const) {
       const server = serve(["error", "hold"]);
       const close = openPage();
       await expectAsked("thimble");
       for (const answer of say) press(answer);
       await expectFailure();
-      type("ArrowRight");
+      type(key);
       await until(() => {
         expect(server.sent).toHaveLength(2);
       });
